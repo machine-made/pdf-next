@@ -54,4 +54,27 @@ const change = (text, revision) => page.evaluate(([text, revision]) => {
   ok((await page.textContent('#markdown')).includes('One more line.'), 'and shows the newest text');
 }
 
+{
+  // A second load starts while the reload is still reading the reviews: the
+  // first load is superseded, so its handler must not say "Reloaded" over the
+  // caret-gone message the first load set.
+  const p = await spot('Other words', 'end');
+  await page.mouse.click(p.x, p.y);
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { window.__reviewsDelay = 600; });
+  await page.evaluate(([text, revision]) => {
+    window.__files['/d/a.md'] = text;
+    window.__firstReload = window.__emit('file-changed', { path: '/d/a.md', kind: 'changed', revision });
+  }, ['Brand new words now.\n\nNothing carried over.\n', 11]);
+  await page.waitForFunction(() => document.getElementById('status')?.textContent === 'The text around the caret is gone: click where you want to type');
+  await page.waitForTimeout(100);
+  // A caption change reloads the same file without touching the status line.
+  await page.evaluate(() => document.getElementById('setFigCaption')?.dispatchEvent(new Event('change')));
+  await page.evaluate(() => window.__firstReload);
+  await page.waitForTimeout(200);
+  const still = await status();
+  ok(still.text === gone && still.on && still.error, `A superseded reload does not overwrite the caret-gone message (${JSON.stringify(still)})`);
+  ok((await page.textContent('#markdown')).includes('Brand new words now.'), 'and shows the newest text');
+}
+
 await finish();

@@ -1958,7 +1958,7 @@ async function openFile(
   state.caretLost = false;
   await flushCommentSave();
   if (state.generation !== generation) {
-    return;
+    return false;
   }
   // A presentation is of one file: another one ends it.
   if (presentation && presentation.path !== file.path) void stopPresentation();
@@ -2040,7 +2040,7 @@ async function openFile(
       await showJson(file, view, generation, !view && !keepWindow);
     }
     if (state.generation !== generation) {
-      return;
+      return false;
     }
     if (file.kind === 'markdown' || file.kind === 'pdf') {
       await loadReviews();
@@ -2048,15 +2048,17 @@ async function openFile(
       await setReviewOpen(false);
       applyReviewStore({ reviews: [] });
     }
-    if (state.generation === generation) {
-      document.body.classList.remove('file-missing');
-      nav.refresh();
-      state.placeReady = true;
+    if (state.generation !== generation) {
+      return false;
     }
+    document.body.classList.remove('file-missing');
+    nav.refresh();
+    state.placeReady = true;
+    return true;
   } catch (error) {
     // A load cancelled by a newer rebuild is expected, not a failure to report.
     if (state.generation !== generation) {
-      return;
+      return false;
     }
     setStatus(`Could not open ${file.name}: ${error?.message || error}`, {
       error: true,
