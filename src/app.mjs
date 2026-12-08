@@ -239,6 +239,9 @@ const state = {
   markdownDigest: null,
   // The caret in the rendered Markdown: { path, offset } with the offset in the source, or null.
   caret: null,
+  // Set when the last load could not put the caret back in the text. The load
+  // then says why, and the reload message stays out of that message's way.
+  caretLost: false,
   pendingNote: null,
   pendingRequests: [],
   pendingNotePdf: null,
@@ -1952,6 +1955,7 @@ async function openFile(
   // Rebuilds can outpace loading; only the newest one may touch the UI.
   const generation = ++state.generation;
   state.placeReady = false;
+  state.caretLost = false;
   await flushCommentSave();
   if (state.generation !== generation) {
     return;
@@ -6108,6 +6112,7 @@ function restoreMarkdownCaret() {
     const moved = caret.text == null ? null : relocate(raw, caret.text, caret.at);
     if (!moved) {
       state.caret = null;
+      state.caretLost = true;
       setStatus('The text around the caret is gone: click where you want to type', { error: true });
       return;
     }
@@ -6117,6 +6122,7 @@ function restoreMarkdownCaret() {
   const place = nodeAtOffset(raw, offset, nodes.map((node) => node.textContent));
   if (!place) {
     state.caret = null;
+    state.caretLost = true;
     setStatus('The caret could not be placed after the edit: click in the text to continue', { error: true });
     return;
   }
@@ -8211,7 +8217,8 @@ listen('file-changed', async (event) => {
   }
   const opened = await openFile({ ...state.file, revision }, { preserveView: true });
   if (opened === false || state.file?.path !== path || state.file?.revision !== revision) return;
-  setStatus('Reloaded');
+  // The load may have said the caret is gone: that message stays.
+  if (!state.caretLost) setStatus('Reloaded');
   if (launch?.smoke && (state.file?.kind === 'pdf' || state.file?.name === 'review-parity.md')) void reportSmoke();
 });
 
