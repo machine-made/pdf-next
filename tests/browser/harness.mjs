@@ -188,13 +188,24 @@ function mockTauri({ files, initial, theme, store, platform }) {
           }
           case 'read_reviews': return window.__store ? copy(window.__store) : null;
           case 'append_review': {
-            // As the Rust command: a Markdown comment whose quote stands in the file it was made on is verified.
+            // As the Rust command: a Markdown comment whose quote is found in
+            // the file it was made on is verified. A panel holding an older
+            // digest still verifies when its words are in the file now.
             const made = args.review;
             const path = args.document;
-            const verified = made.kind === 'markdown' && typeof files[path] !== 'undefined'
-              && made.anchor?.documentRevision === await digestOf(path) && (await locate(path, made)).status === 'located';
+            const digest = made.kind === 'markdown' && typeof files[path] !== 'undefined'
+              ? await digestOf(path) : null;
+            const found = digest ? await locate(path, made) : null;
+            const verified = found?.status === 'located';
             return write((st) => {
-              st.reviews.push({ ...made, id: `r${st.nextId}`, ...(verified ? { verifiedDigest: made.anchor.documentRevision } : {}) });
+              st.reviews.push({
+                ...made,
+                id: `r${st.nextId}`,
+                ...(verified ? {
+                  verifiedDigest: digest,
+                  anchor: { ...made.anchor, documentRevision: digest },
+                } : {}),
+              });
               st.nextId += 1;
             });
           }

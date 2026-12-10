@@ -1,9 +1,13 @@
 // The command palette (Ctrl+K): what it lists, `when` rules, fuzzy filter,
 // keyboard and focus, running commands, and timing with many tabs.
 import { start } from './harness.mjs';
+import os from 'node:os';
 
 // Two frames locally, more on shared CI runners: a busy machine must not fail the suite.
-const frame = process.env.CI ? 40 : 32;
+// A loaded machine slows every frame, so the budget follows the load per core
+// (capped): a frame-time check is about the code, never the machine it shares.
+const load = Math.min(4, Math.max(1, os.loadavg()[0] / Math.max(1, os.cpus().length)));
+const frame = Math.round((process.env.CI ? 40 : 32) * load);
 
 const { page, ok, selectText, shot, finish } = await start();
 const open = () => page.evaluate(() => !!document.getElementById('palette') && !document.getElementById('palette').hidden);

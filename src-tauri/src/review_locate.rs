@@ -203,16 +203,17 @@ pub(crate) enum Found {
 }
 
 /// How many times the whitespace-normalised quote stands in the text, whatever
-/// its context. A comment whose quote is still there is not gone.
+/// its context. A comment whose quote is still there is not gone. When the
+/// quote has no exact occurrence, the words are counted with spaces dropped,
+/// the same fallback `resolve` uses: the renderer may join a split word or drop
+/// a space the quote has (`x = 5` against `x=5`).
 pub(crate) fn count_exact(text: &[char], quote: &str) -> usize {
     let want = normalize(quote);
-    let mut count = 0;
-    let mut from = 0;
-    while let Some(at) = find_from(text, &want, from) {
-        count += 1;
-        from = at + 1;
+    let exact = occurrences(text, &want, false);
+    if !exact.is_empty() {
+        return exact.len();
     }
-    count
+    occurrences(text, &want, true).len()
 }
 
 /// The raw HTML blocks of `source` as the parser finds them, one string per
@@ -578,7 +579,7 @@ pub(crate) fn fuzzy(text: &[char], quote: &str, near: usize) -> Option<(usize, u
 
 #[cfg(test)]
 mod tests {
-    use super::{context_at, fuzzy, rendered, resolve, Found};
+    use super::{context_at, count_exact, fuzzy, rendered, resolve, Found};
 
     fn text(source: &str) -> Vec<char> {
         rendered(source).chars
@@ -631,6 +632,25 @@ mod tests {
             !quote_in_raw(blocks, "words of the other"),
             "words of two blocks are not contiguous"
         );
+    }
+
+    #[test]
+    fn count_exact_finds_a_quote_the_renderer_spaced_differently() {
+        // The renderer keeps one space between words; a quote read from math
+        // (or a code span) may carry a space the renderer dropped. The count
+        // is the same before and after the file's words: a comment is not
+        // gone while its words are there, spaced or not.
+        let hay = text("the value x=5 is the same as y = 7 here.\n");
+        assert_eq!(count_exact(&hay, "x=5"), 1);
+        assert_eq!(count_exact(&hay, "x = 5"), 1, "a space the text dropped");
+        assert_eq!(count_exact(&hay, "y = 7"), 1);
+        assert_eq!(count_exact(&hay, "y=7"), 1, "a space the quote dropped");
+        assert_eq!(count_exact(&hay, "a vortex"), 0);
+        assert_eq!(count_exact(&hay, ""), 0);
+        // A loose match still starts and ends on a word boundary: "in the
+        // wake" is not inside "withinthewake".
+        let wake = text("withinthewake is here.\n");
+        assert_eq!(count_exact(&wake, "in the wake"), 0);
     }
 
     #[test]
