@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed comments that were never closed automatically: one saved while the Review panel still showed an older version of the file, one whose edit was followed at once by `pdf-next reviews relocate`, and one reopened after pdf-next closed it. A reopened comment now quotes the text that replaced the original.
+- Fixed a short quote counting as removed when only its spacing differed from the rendered text (`x = 5` and `x=5`).
+- Fixed comments from an older `_review.json` without a file name staying hidden: the document opened beside it now takes them.
+- Fixed the message that the text around the caret is gone being replaced by "Reloaded" after a file changed on disk.
+
 ## 0.19.1
 
 - Fixed opening a file from a Linux file manager: the `.desktop` entry now passes the file (`%F`) and lists the PDF, image and Markdown types, so pdf-next appears under Open with.

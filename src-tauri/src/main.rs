@@ -123,6 +123,7 @@ struct Secondary {
 
 /// At most this many panes are watched besides the live one.
 const MAX_SECONDARIES: usize = 8;
+const MAX_QUOTE_BYTES: usize = 20_000;
 
 #[derive(Clone, Serialize)]
 struct FileInfo {
@@ -3734,7 +3735,7 @@ fn validate_review(review: &Review) -> Result<(), String> {
     if review.action == "request" && review.requests.is_empty() {
         return Err("a request review needs at least one request".into());
     }
-    if review.quote.len() > 20_000 {
+    if review.quote.len() > MAX_QUOTE_BYTES {
         return Err("quote is too long (max 20 000 chars)".into());
     }
     let comment_limit = if review.extra.contains_key("folded") {
@@ -3851,24 +3852,23 @@ fn validate_review(review: &Review) -> Result<(), String> {
     Ok(())
 }
 
-/// Stamp `verifiedDigest` when the comment is placed on this text and its quote
-/// is found there, unchanged: from then on settle may close it.
+/// Stamp `verifiedDigest` when the comment's quote is found in this text,
+/// unchanged: from then on settle may close it. The anchor digest is the one
+/// this text has now; a comment the panel collected while it showed an older
+/// version is still seen in place when its words are here.
 fn verify_in_place(review: &mut Review, source: &str) {
     if review.kind != "markdown" {
         return;
     }
     let digest = text_sha256(source);
-    let anchored = review
-        .anchor
-        .as_ref()
-        .and_then(|anchor| anchor.document_revision.as_deref())
-        == Some(digest.as_str());
-    if anchored
-        && matches!(
-            place_review(&review_locate::rendered(source), review),
-            Place::Intact(..)
-        )
-    {
+    if matches!(
+        place_review(&review_locate::rendered(source), review),
+        Place::Intact(..)
+    ) {
+        review
+            .anchor
+            .get_or_insert_with(ReviewAnchor::default)
+            .document_revision = Some(digest.clone());
         review.verified_digest = Some(digest);
     }
 }
@@ -4480,7 +4480,8 @@ fn confirm_migration(doc: &ReviewPath, store: &ReviewFile) -> Result<(), String>
 /// The files a version before 0.19 wrote for this document, which the new
 /// store replaces. Exact names, in the document's folder. The folder's own
 /// `_review.json` goes only when it was merged and every row in it names this
-/// document; a pending `.done` goes only when all its lines were applied.
+/// document or has no name (a row without one is adopted for this document);
+/// a pending `.done` goes only when all its lines were applied.
 fn remove_migrated_files(doc: &ReviewPath, store: &ReviewFile) {
     let name = |suffix: &str| format!("{}{suffix}", document_stem(doc));
     let mut old = vec![
@@ -4510,7 +4511,13 @@ fn legacy_folder_is_only_this_document(doc: &ReviewPath) -> bool {
         .read_to_string()
         .ok()
         .and_then(|text| parse_store(&text).ok())
-        .is_some_and(|old| old.reviews.iter().all(|review| review.file == basename))
+        // A row without a name is adopted for this document, so it does not
+        // keep the file.
+        .is_some_and(|old| {
+            old.reviews
+                .iter()
+                .all(|review| review.file.is_empty() || review.file == basename)
+        })
 }
 
 /// Give every review that differs from the stored one, or has no stamp yet,
@@ -5014,12 +5021,14 @@ fn place_review(text: &review_locate::Rendered, review: &Review) -> Place {
 }
 
 /// Record the lines and the context where a review was found. True when
-/// anything differs from what the review held.
+/// anything differs from what the review held. The anchor digest is stamped
+/// only when before is this text's digest: an edited quote is recorded where
+/// it follows, but it is not placed on this text, so settle still examines it.
 fn record_place(
     review: &mut Review,
     text: &review_locate::Rendered,
     (start, end): (usize, usize),
-    digest: &str,
+    before: Option<&str>,
 ) -> bool {
     let anchor = review.anchor.clone().unwrap_or_default();
     let line = text.block_lines[start];
@@ -5034,7 +5043,9 @@ fn record_place(
     {
         let moved_anchor = review.anchor.get_or_insert_with(ReviewAnchor::default);
         (moved_anchor.prefix, moved_anchor.suffix) = context;
-        moved_anchor.document_revision = Some(digest.to_string());
+        if let Some(digest) = before {
+            moved_anchor.document_revision = Some(digest.to_string());
+        }
         return true;
     }
     false
@@ -5084,13 +5095,23 @@ fn relocate_reviews(
         .filter(|review| review.file == basename && review.status == "open")
     {
         let from = review_location(review);
-        let (Place::Intact(start, end) | Place::Edited(start, end)) = place_review(&text, review)
-        else {
-            report.push((review.id.clone(), Relocated::NotFound));
-            continue;
+        let (place_start, place_end, intact) = match place_review(&text, review) {
+            Place::Intact(start, end) => (start, end, true),
+            Place::Edited(start, end) => (start, end, false),
+            _ => {
+                report.push((review.id.clone(), Relocated::NotFound));
+                continue;
+            }
         };
         let lines = (review.at.line, review.at.end);
-        changed |= record_place(review, &text, (start, end), &digest);
+        // Only an intact quote is placed on this text; an edited one follows
+        // the lines but stays for settle to close.
+        changed |= record_place(
+            review,
+            &text,
+            (place_start, place_end),
+            intact.then_some(digest.as_str()),
+        );
         report.push((
             review.id.clone(),
             if lines == (review.at.line, review.at.end) {
@@ -5208,7 +5229,7 @@ fn settle_reviews(store: &mut ReviewFile, source: &str, basename: &str) -> Settl
         };
         let result = match place {
             Place::Intact(start, end) => {
-                let moved = record_place(review, text, (start, end), &digest);
+                let moved = record_place(review, text, (start, end), Some(&digest));
                 stamp(review);
                 review.verified_digest = Some(digest.clone());
                 review.unverifiable = false;
@@ -5398,7 +5419,16 @@ fn load_store(doc_path: &ReviewPath) -> Result<ReviewFile, String> {
                 .unwrap_or(2);
         let have: HashSet<String> = store.reviews.iter().map(review_fingerprint).collect();
         let mut merged = 0;
-        for review in old.reviews {
+        for mut review in old.reviews {
+            // A row from before names were written belongs to the document in
+            // the folder, as the old folder-wide store did: adopt it so it is
+            // shown to the agent, not left on disk unseen.
+            if review.file.is_empty() {
+                review.file = basename.to_string();
+            }
+            if review.kind.is_empty() {
+                review.kind = kind_for(doc_path).to_string();
+            }
             if review.file == basename && !have.contains(&review_fingerprint(&review)) {
                 store.reviews.push(review);
                 merged += 1;
@@ -5823,7 +5853,9 @@ fn patch_review_record(
     }
     // The reader reopens a done comment: it is looked at again only after
     // the text changes, and closed again only once its quote was seen in
-    // place first.
+    // place first. A comment pdf-next auto-closed on an edited quote is
+    // reopened on the text that replaced it: re-read the quote there, so the
+    // next fix closes it and an edit elsewhere leaves it.
     if review.status == "done" && patched.status == "open" {
         patched.closed_by = None;
         patched.verified_digest = None;
@@ -5834,11 +5866,29 @@ fn patch_review_record(
         if patched.kind == "markdown" {
             if let Ok(source) = read_markdown_source(&doc_path) {
                 let digest = text_sha256(&source);
+                let text = review_locate::rendered(&source);
+                // Only after pdf-next's own close: a comment the reader or
+                // the agent closed keeps the quote as the reader made it.
+                if review.closed_by.as_deref() == Some(CLOSED_BY) {
+                    if let Place::Edited(start, end) = place_review(&text, &patched) {
+                        let now: String = text.chars[start..end].iter().collect();
+                        // A longer one would not pass `validate_review`.
+                        if now.len() <= MAX_QUOTE_BYTES {
+                            patched.quote = now;
+                            let (prefix, suffix) =
+                                review_locate::context_at(&text.chars, start, end);
+                            let anchor = patched.anchor.get_or_insert_with(ReviewAnchor::default);
+                            anchor.prefix = Some(prefix);
+                            anchor.suffix = Some(suffix);
+                        }
+                    }
+                }
                 patched
                     .anchor
                     .get_or_insert_with(ReviewAnchor::default)
                     .document_revision = Some(digest.clone());
                 patched.reopened_at = Some(digest);
+                verify_in_place(&mut patched, &source);
             }
         }
     }
@@ -11564,7 +11614,7 @@ r2 L40-42 delete | \"the slab burns from both faces at once, so the burning area
     }
 
     #[test]
-    fn inbox_legacy_rows_without_file_are_kept() {
+    fn inbox_legacy_rows_without_file_are_adopted() {
         let dir = scratch("inbox_legacy_no_file");
         let md = dir.join("wake.md");
         edit(&md, "The wake grows downstream.\n");
@@ -11577,10 +11627,147 @@ r2 L40-42 delete | \"the slab burns from both faces at once, so the burning area
         let allowed = admitted([canonical.clone()]);
         let doc = allowed.get(&canonical).unwrap().clone();
         assert!(super::settle_document(&doc).unwrap());
-        assert!(
-            dir.join(LEGACY_REVIEW_FILE).exists(),
-            "a row with no file name is not this document's to delete"
+        let store = list_reviews(md.to_str().unwrap(), &allowed).unwrap();
+        assert_eq!(
+            store.reviews.len(),
+            2,
+            "a row without a file name is this document's"
         );
+        assert!(
+            store.reviews.iter().all(|review| review.file == "wake.md"),
+            "every adopted row names this document"
+        );
+        assert!(
+            !dir.join(LEGACY_REVIEW_FILE).exists(),
+            "the folder file goes once its rows are this document's"
+        );
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_comment_saved_with_a_stale_digest_still_closes() {
+        // The panel showed an older version of the file when the reader made
+        // the comment: its anchor digest is not the one on disk, but its words
+        // are. It is seen in place, so an edit closes it.
+        let source =
+            "# Wake\n\nThe wake becomes unstable above a critical value.\n\nA closing line.\n";
+        let (dir, md, allowed) = markdown_tree("inbox_stale_digest", source, "");
+        let mut review = markdown_review();
+        review.file = "wake.md".into();
+        review.quote = "the wake becomes unstable".into();
+        review.at.line = Some(3);
+        review.at.end = None;
+        review.anchor = Some(ReviewAnchor {
+            document_revision: Some("sha256:the-panel-showed-an-older-version".into()),
+            ..ReviewAnchor::default()
+        });
+        write_review(md.to_str().unwrap(), review, &allowed).unwrap();
+        let store = list_reviews(md.to_str().unwrap(), &allowed).unwrap();
+        assert!(
+            field(&store, "r1", "verifiedDigest").is_string(),
+            "a quote in the file is verified even from an old digest"
+        );
+        let doc = allowed.get(&md).unwrap().clone();
+        edit(
+            &md,
+            &source.replace("The wake becomes unstable", "The wake grows"),
+        );
+        super::settle_document(&doc).unwrap();
+        let store = list_reviews(md.to_str().unwrap(), &allowed).unwrap();
+        assert_eq!(status_of(&store, "r1"), "done", "the edit closes it");
+        assert_eq!(field(&store, "r1", "closedBy"), "pdf-next");
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_relocating_a_just_edited_quote_does_not_hold_it_open() {
+        // A script runs `reviews relocate` within the 2 s quiet period. An
+        // edited quote is recorded where it follows but not placed on this
+        // text, so the next settle still closes it.
+        let (dir, md, allowed, doc) = verified_tree("inbox_relocate_edit");
+        edit(
+            &md,
+            include_str!("../../tests/fixtures/relocate/edited-quote.md"),
+        );
+        super::relocate_reviews(md.to_str().unwrap(), None, &allowed, false).unwrap();
+        super::settle_document(&doc).unwrap();
+        let store = list_reviews(md.to_str().unwrap(), &allowed).unwrap();
+        assert_eq!(status_of(&store, "r1"), "done");
+        assert_eq!(field(&store, "r1", "resolution"), super::CLOSED_EDITED);
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_reopening_a_comment_the_reader_closed_keeps_its_quote() {
+        let (dir, md, allowed, doc) = verified_tree("inbox_reopen_reader_closed");
+        let document = md.to_str().unwrap();
+        let done = serde_json::json!({ "status": "done" });
+        let open = serde_json::json!({ "status": "open" });
+        patch_review_record(document, "r1", &done, &open, &allowed, false).unwrap();
+        let before = list_reviews(document, &allowed).unwrap();
+        edit(
+            &md,
+            include_str!("../../tests/fixtures/relocate/edited-quote.md"),
+        );
+        patch_review_record(document, "r1", &open, &done, &allowed, false).unwrap();
+        let after = list_reviews(document, &allowed).unwrap();
+        assert_eq!(field(&after, "r1", "quote"), field(&before, "r1", "quote"));
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_a_reopened_edited_quote_closes_on_its_next_fix() {
+        // r1 is auto-closed on an edited quote; the reader reopens it on the
+        // text that replaced the quote; the agent's second fix then closes it,
+        // while an edit elsewhere leaves it open.
+        let (dir, md, allowed, doc) = verified_tree("inbox_reopen_second_fix");
+        let document = md.to_str().unwrap();
+        edit(
+            &md,
+            include_str!("../../tests/fixtures/relocate/edited-quote.md"),
+        );
+        super::settle_document(&doc).unwrap();
+        let store = list_reviews(document, &allowed).unwrap();
+        assert_eq!(status_of(&store, "r1"), "done");
+        patch_review_record(
+            document,
+            "r1",
+            &serde_json::json!({ "status": "open" }),
+            &serde_json::json!({ "status": "done" }),
+            &allowed,
+            false,
+        )
+        .unwrap();
+        // An edit elsewhere leaves the reopened comment alone: its quote,
+        // re-read from the text that replaced the original, is still there.
+        edit(
+            &md,
+            &format!(
+                "{}\nA closing line about nothing.\n",
+                include_str!("../../tests/fixtures/relocate/edited-quote.md")
+            ),
+        );
+        super::settle_document(&doc).unwrap();
+        let store = list_reviews(document, &allowed).unwrap();
+        assert_eq!(
+            status_of(&store, "r1"),
+            "open",
+            "an edit elsewhere does not close it"
+        );
+        // The agent's second fix edits the replacement text once more.
+        edit(
+            &md,
+            &include_str!("../../tests/fixtures/relocate/edited-quote.md")
+                .replace("the wake turns unstable", "the wake grows unstable"),
+        );
+        super::settle_document(&doc).unwrap();
+        let store = list_reviews(document, &allowed).unwrap();
+        assert_eq!(status_of(&store, "r1"), "done", "the second fix closes it");
+        assert_eq!(field(&store, "r1", "closedBy"), "pdf-next");
         drop((doc, allowed));
         std::fs::remove_dir_all(dir).unwrap();
     }
