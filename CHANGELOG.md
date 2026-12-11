@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed the mouse wheel zooming the text on Linux and Windows when no key is held but the system reports Super (Meta) as held, as a shared-keyboard tool such as Deskflow can leave it. Ctrl+wheel zooms everywhere; ⌘+wheel zooms on macOS only.
+- Fixed ⌘+wheel on macOS also walking the tabs or stepping a toolbar menu under the pointer; over those, a wheel turn with the zoom key held now does nothing, as with Ctrl.
 - Fixed comments that were never closed automatically: one saved while the Review panel still showed an older version of the file, one whose edit was followed at once by `pdf-next reviews relocate`, and one reopened after pdf-next closed it. A reopened comment now quotes the text that replaced the original.
 - Fixed a short quote counting as removed when only its spacing differed from the rendered text (`x = 5` and `x=5`).
 - Fixed comments from an older `_review.json` without a file name staying hidden: the document opened beside it now takes them.
