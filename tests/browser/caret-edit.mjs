@@ -533,7 +533,9 @@ const dom6 = () => p6.evaluate(() => document.getElementById('markdown').textCon
   const box = await p6.locator('#markdown pre').first().boundingBox();
   await p6.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await p6.waitForTimeout(100);
+  // The click itself says the skipped message: clear the line, so that only the composition can set it.
   await p6.evaluate(() => {
+    document.getElementById('status').textContent = '';
     const el = document.getElementById('markdown');
     el.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
     el.dispatchEvent(new CompositionEvent('compositionend', { data: 'é', bubbles: true }));
@@ -541,7 +543,7 @@ const dom6 = () => p6.evaluate(() => document.getElementById('markdown').textCon
   await p6.waitForTimeout(400);
   // The status is the skipped message: a composition in code is not refused for lack of a selection.
   const status = await p6.textContent('#status');
-  ok(await rtext6() === rich.raw && await edits6() === 0 && status.includes('Math, code, links, tables and figures are not edited here'),
+  ok(await rtext6() === rich.raw && await edits6() === 0 && status === 'Math, code, links, tables and figures are not edited here',
     `A composition after a click in a code block: the file is unchanged, no write, the skipped message (${JSON.stringify(status)})`);
 }
 {
@@ -553,6 +555,7 @@ const dom6 = () => p6.evaluate(() => document.getElementById('markdown').textCon
   await six.selectText('#markdown', 'new world.');
   await p6.waitForTimeout(100);
   await p6.evaluate(() => {
+    document.getElementById('status').textContent = '';
     const el = document.getElementById('markdown');
     el.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
     el.dispatchEvent(new CompositionEvent('compositionupdate', { data: 'é', bubbles: true }));
@@ -564,7 +567,7 @@ const dom6 = () => p6.evaluate(() => document.getElementById('markdown').textCon
   });
   await p6.waitForTimeout(500);
   const status = await p6.textContent('#status');
-  ok(await rtext6() === rich.raw && await edits6() === 0 && status.includes('Select no text and click where you want to type'),
+  ok(await rtext6() === rich.raw && await edits6() === 0 && status === 'Select no text and click where you want to type',
     `A composed é over a selected sentence is refused: the file is unchanged, no write (${JSON.stringify(status)})`);
   const dom = await dom6();
   ok(!dom.includes('é') && dom.includes('Hello brave new world.'), 'After the refusal the rendered text has no é, and the sentence is back');
@@ -1687,6 +1690,120 @@ await twentythree.close();
   ok(await writesQ() === 1 && await fileQ() === text.replace('Hello ', 'Hello x'),
     `exactly the key already being written is written; the one queued behind it is not (${await writesQ()} writes, ${JSON.stringify(await fileQ())})`);
   await sq.close();
+}
+
+// ── Sessions 27 to 30: compositions and Edit box saves around a write that is refused ──
+// A composition as the browser makes one: the accent is in the article before compositionend.
+const compose = (on) => on.evaluate(() => {
+  const el = document.getElementById('markdown');
+  el.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
+  el.querySelector('p').append('é');
+  el.dispatchEvent(new CompositionEvent('compositionend', { data: 'é', bubbles: true }));
+});
+// A caret after "brave", then an "a" whose write is held; with `fail`, that write then throws.
+const slowKey = async (on, fail) => {
+  const p = await spot('brave', 'end', on);
+  await on.mouse.click(p.x, p.y);
+  await on.waitForTimeout(100);
+  await on.evaluate((fail) => {
+    window.__editDelay = 600;
+    window.__throwOnce = fail;
+  }, fail);
+  await on.keyboard.press('a');
+  await on.waitForTimeout(100);
+};
+const shownText = (on) => on.evaluate(() => document.getElementById('markdown').textContent);
+{
+  // A composition queued behind a write that fails is dropped: its accent leaves the screen too.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  await compose(s.page);
+  await s.page.waitForTimeout(1200);
+  const status = await s.page.textContent('#status');
+  ok(!(await shownText(s.page)).includes('é') && await s.page.evaluate(() => window.__files['/d/a.md']) === raw
+    && status.includes('disk error') && status.includes('2 typed keys were not written'),
+  `A composition dropped by a failed write leaves no accent on screen (${JSON.stringify(status)})`);
+  await s.close();
+}
+{
+  // A right click puts the DOM caret in a link while a write runs: a composition there is not written at the write's caret.
+  const s = await session({ '/d/a.md': rich });
+  await slowKey(s.page, null);
+  const link = await s.page.locator('#markdown a').first().boundingBox();
+  await s.page.mouse.click(link.x + link.width / 2, link.y + link.height / 2, { button: 'right' });
+  const inLink = await s.page.evaluate(() => Boolean(getSelection().anchorNode?.parentElement?.closest('a')));
+  await compose(s.page);
+  await s.page.waitForTimeout(1200);
+  const file = await s.page.evaluate(() => { const f = window.__files['/d/a.md']; return typeof f === 'object' ? f.raw : f; });
+  const status = await s.page.textContent('#status');
+  ok(inLink && file === rich.raw.replace('brave', 'bravea') && status.includes('are not edited here'),
+    `A composition in a link during a write is refused (caret in the link ${inLink}, ${JSON.stringify(status)})`);
+  await s.close();
+}
+{
+  // A refused composition is queued as a task that is kept: it runs when the write before it fails, and the status
+  // line names both the failure and the composition's refusal.
+  const s = await session({ '/d/a.md': rich });
+  await slowKey(s.page, 'disk error');
+  await s.page.keyboard.press('b');
+  const box = await s.page.locator('#markdown pre').first().boundingBox();
+  await s.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await compose(s.page);
+  await s.page.waitForTimeout(1200);
+  const status = await s.page.textContent('#status');
+  ok(!(await shownText(s.page)).includes('é'), 'A refused composition behind a failed write still shows the file again');
+  ok(status.includes('disk error') && status.includes('2 typed keys were not written') && status.includes('are not edited here'),
+    `and the status keeps the failure, the dropped keys and the composition's refusal (${JSON.stringify(status)})`);
+  await s.close();
+}
+{
+  // An Edit box opened while an earlier save waits is not overwritten when that save is dropped.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  const open = async (text, replacement) => {
+    await s.selectText('#markdown', text);
+    await s.page.keyboard.press('Control+e');
+    await s.page.fill('#editText', replacement);
+  };
+  await open('Second paragraph here.', 'Older text.');
+  await s.page.click('#editSave');
+  await open('Same sentence. Same sentence.', 'Newer text.');
+  await s.page.waitForTimeout(1200);
+  const shown = await s.page.evaluate(() => ({ hidden: document.getElementById('editBox').hidden, text: document.getElementById('editText').value }));
+  const status = await s.page.textContent('#status');
+  ok(!shown.hidden && shown.text === 'Newer text.' && status.includes('an edit from the Edit box was not written'),
+    `A newer Edit box keeps its text when an older save is dropped (${JSON.stringify(shown)}, ${JSON.stringify(status)})`);
+  await s.close();
+}
+
+{
+  // Two Edit box saves dropped by the same failed write: the box holds the newer text.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  for (const [text, replacement] of [['Second paragraph here.', 'Older text.'], ['Same sentence. Same sentence.', 'Newer text.']]) {
+    await s.selectText('#markdown', text);
+    await s.page.keyboard.press('Control+e');
+    await s.page.fill('#editText', replacement);
+    await s.page.click('#editSave');
+  }
+  await s.page.waitForTimeout(1200);
+  const shown = await s.page.evaluate(() => ({ hidden: document.getElementById('editBox').hidden, text: document.getElementById('editText').value }));
+  ok(!shown.hidden && shown.text === 'Newer text.', `Two dropped Edit box saves keep the newer text (${JSON.stringify(shown)})`);
+  await s.close();
+}
+{
+  // A composition dropped while the raw text is showing leaves no accent in the rendered text either.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  await compose(s.page);
+  await s.page.keyboard.press('Control+u');
+  await s.page.waitForTimeout(1200);
+  const stayedRaw = await s.page.evaluate(() => document.getElementById('markdown').hidden);
+  await s.page.keyboard.press('Control+u');
+  await s.page.waitForTimeout(200);
+  ok(stayedRaw && !(await shownText(s.page)).includes('é'),
+    `A composition dropped in raw view leaves no accent in the rendered view (stayed raw ${stayedRaw})`);
+  await s.close();
 }
 
 // ── Session 5: a text run beside markup that repeats in its block (a *b* a *b* a) is refused, and nothing is written ──

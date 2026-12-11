@@ -5995,6 +5995,8 @@ function closeEditBox() {
   state.pendingEdit = null;
 }
 
+// Counts the Edit box saves: only the newest one gets its text back when it is refused.
+let editSaves = 0;
 async function saveEditBox() {
   const pending = state.pendingEdit;
   if (presentation || !pending || state.file?.path !== pending.path) {
@@ -6007,10 +6009,12 @@ async function saveEditBox() {
   }
   const replacement = ui.editText.value;
   closeEditBox();
+  const save = ++editSaves;
   const result = await writeMarkdownEdit({ start: pending.start, expected: pending.expected, replacement }, 'Edit',
     'an edit from the Edit box was not written');
-  // A write that was not made keeps the text in the box, so the save can be tried again.
-  if (result?.refused && state.file?.path === pending.path) {
+  // A write that was not made keeps the text in the box, so the save can be tried again. A box opened or saved
+  // since is newer: this older text is dropped.
+  if (result?.refused && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
     state.pendingEdit = pending;
     ui.editText.value = replacement;
     ui.editBox.hidden = false;
@@ -6290,9 +6294,11 @@ async function applySelectionKey(snapshot, key) {
 /// Runs queued tasks one at a time, in order. A task returns { refused: message }
 /// when its write was not made. The tasks still queued behind it are then dropped,
 /// because the caret or the offsets they were queued with are no longer known: each
-/// dropped task is told so (its `drop` is called, so an awaited edit resolves), and
-/// the status line says how many typed keys and which other edits were dropped. A
-/// task with `keep` is run anyway (a re-render that must happen after a refusal).
+/// dropped task is told so (its `drop` is called, so an awaited edit resolves and a
+/// composed accent leaves the screen), and the status line says how many typed keys
+/// and which other edits were dropped. A task with `keep` is run anyway (a re-render
+/// that must happen after a refusal). The status line is set after those, with their
+/// `note`, so none of them replaces it.
 /// A task is refused, too, when the file on screen is no longer the one it was queued in.
 function enqueueWrite(run, keys = 0, options = {}) {
   // The file on screen when the change was made: the task runs only while that file is still the one shown.
@@ -6332,12 +6338,19 @@ async function drainWrites() {
         for (const item of dropped) {
           keys += item.keys;
           if (!item.keys) notWritten.push(item.notWritten ?? 'an edit was not written');
-          item.drop?.(result.refused);
         }
         const parts = [result.refused];
         if (keys) parts.push(`${keys} typed ${keys === 1 ? 'key was' : 'keys were'} not written`);
-        parts.push(...notWritten);
-        setStatus(parts.join('; '), { error: true });
+        parts.push(...notWritten, ...kept.map((item) => item.note).filter(Boolean));
+        writeQueue.push({
+          keys: 0,
+          keep: true,
+          run: async () => {
+            for (const item of dropped) await item.drop?.(result.refused);
+            setStatus(parts.join('; '), { error: true });
+            return 'ok';
+          },
+        });
       }
     }
   } finally {
@@ -7106,8 +7119,10 @@ ui.markdown.addEventListener('compositionstart', () => {
   // A click in math, code, a link or a table leaves the caret on the article itself: the skipped case.
   const skipped = Boolean(selection?.isCollapsed && selection.anchorNode === ui.markdown);
   if (writeBusy || writeQueue.length) {
-    if (domCaret()) composingAt = QUEUED;
-    else composingRefusal = skipped ? CARET_MESSAGES.skipped : 'Wait for the write to end, then type again';
+    // A right click can put the DOM caret in a link or code while a write runs: that text is not the queue's.
+    const dom = domCaret();
+    if (dom && !skippedAt(dom.node)) composingAt = QUEUED;
+    else composingRefusal = skipped || dom ? CARET_MESSAGES.skipped : 'Wait for the write to end, then type again';
     return;
   }
   if (domCaret()) {
@@ -7136,7 +7151,7 @@ ui.markdown.addEventListener('compositionend', (event) => {
       setStatus(message, { error: true });
       await refreshRendered();
       return 'ok';
-    }, 0, { keep: true });
+    }, 0, { keep: true, note: message });
   };
   if (!directEditsEnabled()) {
     refuse(EDITING_OFF);
@@ -7154,12 +7169,13 @@ ui.markdown.addEventListener('compositionend', (event) => {
     const result = await applyCaretKey(event.data);
     if (result?.refused) await refreshRendered();
     return result;
-  }, 1);
+  }, 1, { drop: refreshRendered });
 });
 /// Shows the open Markdown file again from its own text: a refused composition leaves its accent in the rendered text.
 async function refreshRendered() {
   const file = state.file;
-  if (file?.kind === 'markdown' && !state.markdownRaw) await openFile(file, { preserveView: true });
+  // In raw view too: the rendered text is only hidden, and would come back with the accent in it.
+  if (file?.kind === 'markdown') await openFile(file, { preserveView: true });
 }
 // A click on math, code, a link or a table puts no caret there. A double-click
 // puts one where it is and selects no word. The article takes focus, so that a
