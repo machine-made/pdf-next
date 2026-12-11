@@ -1776,6 +1776,36 @@ const shownText = (on) => on.evaluate(() => document.getElementById('markdown').
   await s.close();
 }
 
+{
+  // Two Edit box saves dropped by the same failed write: the box holds the newer text.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  for (const [text, replacement] of [['Second paragraph here.', 'Older text.'], ['Same sentence. Same sentence.', 'Newer text.']]) {
+    await s.selectText('#markdown', text);
+    await s.page.keyboard.press('Control+e');
+    await s.page.fill('#editText', replacement);
+    await s.page.click('#editSave');
+  }
+  await s.page.waitForTimeout(1200);
+  const shown = await s.page.evaluate(() => ({ hidden: document.getElementById('editBox').hidden, text: document.getElementById('editText').value }));
+  ok(!shown.hidden && shown.text === 'Newer text.', `Two dropped Edit box saves keep the newer text (${JSON.stringify(shown)})`);
+  await s.close();
+}
+{
+  // A composition dropped while the raw text is showing leaves no accent in the rendered text either.
+  const s = await session({ '/d/a.md': raw });
+  await slowKey(s.page, 'disk error');
+  await compose(s.page);
+  await s.page.keyboard.press('Control+u');
+  await s.page.waitForTimeout(1200);
+  const stayedRaw = await s.page.evaluate(() => document.getElementById('markdown').hidden);
+  await s.page.keyboard.press('Control+u');
+  await s.page.waitForTimeout(200);
+  ok(stayedRaw && !(await shownText(s.page)).includes('é'),
+    `A composition dropped in raw view leaves no accent in the rendered view (stayed raw ${stayedRaw})`);
+  await s.close();
+}
+
 // ── Session 5: a text run beside markup that repeats in its block (a *b* a *b* a) is refused, and nothing is written ──
 const five = await session({
   '/d/a.md': {

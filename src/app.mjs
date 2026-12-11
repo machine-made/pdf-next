@@ -5995,6 +5995,8 @@ function closeEditBox() {
   state.pendingEdit = null;
 }
 
+// Counts the Edit box saves: only the newest one gets its text back when it is refused.
+let editSaves = 0;
 async function saveEditBox() {
   const pending = state.pendingEdit;
   if (presentation || !pending || state.file?.path !== pending.path) {
@@ -6007,11 +6009,12 @@ async function saveEditBox() {
   }
   const replacement = ui.editText.value;
   closeEditBox();
+  const save = ++editSaves;
   const result = await writeMarkdownEdit({ start: pending.start, expected: pending.expected, replacement }, 'Edit',
     'an edit from the Edit box was not written');
-  // A write that was not made keeps the text in the box, so the save can be tried again. A box opened since is
-  // newer and is left as it is.
-  if (result?.refused && state.file?.path === pending.path && !state.pendingEdit) {
+  // A write that was not made keeps the text in the box, so the save can be tried again. A box opened or saved
+  // since is newer: this older text is dropped.
+  if (result?.refused && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
     state.pendingEdit = pending;
     ui.editText.value = replacement;
     ui.editBox.hidden = false;
@@ -7171,7 +7174,8 @@ ui.markdown.addEventListener('compositionend', (event) => {
 /// Shows the open Markdown file again from its own text: a refused composition leaves its accent in the rendered text.
 async function refreshRendered() {
   const file = state.file;
-  if (file?.kind === 'markdown' && !state.markdownRaw) await openFile(file, { preserveView: true });
+  // In raw view too: the rendered text is only hidden, and would come back with the accent in it.
+  if (file?.kind === 'markdown') await openFile(file, { preserveView: true });
 }
 // A click on math, code, a link or a table puts no caret there. A double-click
 // puts one where it is and selects no word. The article takes focus, so that a
