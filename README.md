@@ -773,6 +773,10 @@ sudo apt-get install libwebkit2gtk-4.1-dev build-essential curl wget file \
 
 ### Tests
 
+`mise run check` runs the CI gate steps in order: `bun install --frozen-lockfile`,
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in
+`src-tauri/`, then `node tools/check_frontend.mjs` and `node tests/browser/run.mjs`.
+
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml   # the Rust side
 node tools/check_frontend.mjs                     # the frontend contracts
