@@ -1,0 +1,10 @@
+[tasks.check]
+description = "Run the CI gate steps: cargo fmt, clippy, cargo test, frontend checks, browser tests"
+run = [
+  "bun install --frozen-lockfile",
+  "cd src-tauri && cargo fmt --check",
+  "cd src-tauri && cargo clippy --all-targets -- -D warnings",
+  "cd src-tauri && cargo test",
+  "node tools/check_frontend.mjs",
+  "node tests/browser/run.mjs --coverage",
+]
