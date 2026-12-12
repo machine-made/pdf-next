@@ -6,5 +6,5 @@ run = [
   "cd src-tauri && cargo clippy --all-targets -- -D warnings",
   "cd src-tauri && cargo test",
   "node tools/check_frontend.mjs",
-  "node tests/browser/run.mjs",
+  "node tests/browser/run.mjs --coverage",
 ]
