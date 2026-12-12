@@ -19,6 +19,7 @@
 //   wrong-place        the file changed by something other than the typed or deleted characters at the caret
 //   too-much           several edit keys in one window changed the file by more than they can account for
 //   untargeted-write   the file changed with no edit key pressed at all
+//   page-error         the page threw an uncaught error (session.errors, which session.close() only tallies)
 // A kind with (attempt) means an edit_markdown call was made that way and the file did not change.
 //
 // Reach counters (printed in the summary; they do not decide anything): how often a run got to the state each kind needs,
@@ -32,6 +33,8 @@
 //       INVARIANT_SEED=7 node ...                            one seed, to replay a violation
 //       INVARIANT_SEEDS=60 INVARIANT_ACTIONS=60 INVARIANT_KEEP_GOING=1 node ...   search; print the first hit per kind
 //       INVARIANT_AIM=1 node ...                             the aimed generator (see below); INVARIANT_DEBUG=1 prints each edit key
+//       INVARIANT_INJECT=page-error node ...                 inject an uncaught page error on the first write; expect exit 1, VIOLATION page-error
+//       INVARIANT_INJECT=whitespace node ...                 inject an extra space on a single-key write; expect exit 1, VIOLATION wrong-place
 // Exit code 1 when any violation was found.
 import { start } from './harness.mjs';
 
@@ -48,6 +51,9 @@ if (!ONLY_ONE && process.env.INVARIANT_SEED === undefined && process.env.INVARIA
 // a caret before a soft line break, next to a smart character or an emoji; all tabs open at the start; more tab switches,
 // edit delays and bursts. It adds states to try; it changes no check.
 const AIM = process.env.INVARIANT_AIM === '1';
+// Fault injection, off by default: 'page-error' throws uncaught in the page on the first write;
+// 'whitespace' adds a space inside a word gap on a write armed for a single-key window (see installProbe, press).
+const INJECT = process.env.INVARIANT_INJECT || '';
 const began = Date.now();
 
 // ── A seeded generator (mulberry32) ─────────────────────────────────────────
@@ -108,7 +114,7 @@ function makeFiles(random) {
 
 // ── In the page: the renderer stands in for Rust's, and a probe for quiet ──
 // Soft breaks are `\n` in the page's text, smart punctuation is rendered, each block and item has a line anchor.
-function installProbe() {
+function installProbe(inject) {
   window.readShown = () => document.querySelector('#tabs [aria-selected="true"]')?.getAttribute('title') ?? '/d/a.md';
   const smart = (s) => s.replace(/---/g, '—').replace(/--/g, '–').replace(/\.\.\./g, '…');
   const render = (raw) => {
@@ -137,7 +143,7 @@ function installProbe() {
   };
   window.__render = render;
   window.__renderedText = (raw) => new DOMParser().parseFromString(render(raw), 'text/html').body.textContent;
-  window.__probe = { inflight: 0, last: performance.now(), edits: [] };
+  window.__probe = { inflight: 0, last: performance.now(), edits: [], injected: false, armed: false };
   const real = window.__TAURI__.core.invoke;
   window.__TAURI__.core.invoke = async (cmd, args = {}) => {
     const probe = window.__probe;
@@ -145,6 +151,18 @@ function installProbe() {
     if (cmd === 'edit_markdown') probe.edits.push(args.path ?? '/d/a.md');
     try {
       const result = await real(cmd, args);
+      if (cmd === 'edit_markdown' && !probe.injected && (inject === 'page-error' || (inject === 'whitespace' && probe.armed))) {
+        probe.injected = true;
+        const path = args.path ?? '/d/a.md';
+        if (inject === 'page-error') {
+          setTimeout(() => { throw new Error('injected page error'); }, 0);
+        } else if (inject === 'whitespace' && typeof window.__files?.[path] === 'string') {
+          const raw = window.__files[path];
+          const gap = raw.match(/[A-Za-z0-9] [A-Za-z0-9]/);
+          const at = gap ? gap.index + 1 : -1;
+          if (at >= 0) window.__files[path] = raw.slice(0, at + 1) + ' ' + raw.slice(at + 1);
+        }
+      }
       if (cmd === 'read_markdown' && result && typeof result.raw === 'string') return { ...result, html: render(result.raw) };
       return result;
     } finally {
@@ -209,6 +227,23 @@ function expectedText(ctx, key) {
 }
 
 const collapse = (s) => s.replace(/\s+/g, ' ').trim();
+/// Whitespace as the renderer shows it: no trailing spaces at the end of a line and no leading
+/// spaces on a continuation line (see the render in installProbe). In the flat rendered text
+/// every line after the first is read as a continuation line, so a leading space at a block
+/// start is allowed too; internal whitespace (a doubled space, a tab, a space before a
+/// punctuation mark) is kept exactly.
+const renderedWhitespace = (s) => s.split('\n').map((line, i) => line.replace(/\s+$/, '').replace(i ? /^\s+/ : /^$/, '')).join('\n');
+/// The expected text after the one space a selection delete also removes, tidying an adjacent
+/// space so no double space or space before punctuation is left (deleteEdit in src/md-edit.mjs,
+/// the app's documented normalization for Backspace/Delete over a selection).
+function tidiedSelectionDelete(ctx) {
+  const { text, from, to } = ctx;
+  const before = text[from - 1];
+  const after = text[to];
+  if (before === ' ' && after && (after === ' ' || ',.;:!?)]}'.includes(after))) return text.slice(0, from - 1) + text.slice(to);
+  if (after === ' ' && (from === 0 || before === '\n')) return text.slice(0, from) + text.slice(to + 1);
+  return null;
+}
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const LONE_BREAK = /(?<!\r)\n|\r(?!\n)/;
 
@@ -288,7 +323,9 @@ async function check(page, before, presses, calls) {
       const { key, ctx } = mine[0];
       const want = expectedText(ctx, key);
       const got = await page.evaluate((raw) => window.__renderedText(raw), after[path]);
-      if (want === null || collapse(got) !== collapse(want)) {
+      const tidied = want !== null && key.length > 1 && ctx.to > ctx.from ? tidiedSelectionDelete(ctx) : null;
+      const whitespaceOff = want !== null && renderedWhitespace(got) !== renderedWhitespace(tidied ?? want);
+      if (want === null || collapse(got) !== collapse(want) || whitespaceOff) {
         kind = refused.length ? refusedKind(refused, change) : crossedKeys(change, mine, presses, path) ? 'wrong-tab' : 'wrong-place';
         if (kind === 'wrong-place' && key.length > 1 && partOfSmartRun(before[path], change)) kind = 'half-smart';
       }
@@ -327,7 +364,7 @@ const ACTION_WEIGHTS = AIM
 async function runSeed(seed) {
   const random = rng(seed);
   const files = makeFiles(random);
-  const session = await start({ files, initial: '/d/a.md', prepare: (page) => page.addInitScript(installProbe) });
+  const session = await start({ files, initial: '/d/a.md', prepare: (page) => page.addInitScript(installProbe, INJECT) });
   const { page } = session;
   page.on('dialog', (dialog) => void dialog.dismiss());
   const list = [];
@@ -335,6 +372,17 @@ async function runSeed(seed) {
   let before = await page.evaluate(() => JSON.parse(JSON.stringify(window.__files)));
   let presses = [];
   let windowStart = 0;
+  let errorsSeen = 0;
+  let whitespaceInjected = false;
+  let closeAfterAction = false;
+  const drainPageErrors = (actions) => {
+    const drained = [];
+    while (session.errors.length > errorsSeen) {
+      drained.push({ kind: 'page-error', error: session.errors[errorsSeen], seed, actions, list: list.slice(), window: list.slice(windowStart) });
+      errorsSeen += 1;
+    }
+    return drained;
+  };
   // How much the run exercised: edit keys pressed, those allowed to write, and files that really changed.
   const stats = { keys: 0, allowed: 0, changed: 0, presenting: 0, crlfDeleteAtBreak: 0, deleteSmart: 0, deleteSurrogate: 0, queuedThenSwitch: 0 };
   let delay = 0;
@@ -345,10 +393,17 @@ async function runSeed(seed) {
       await page.waitForTimeout(40);
     }
   };
-  const press = async (key) => {
+  const press = async (key, single = false) => {
     const ctx = await page.evaluate(readContext);
     const reason = authorised(ctx);
     presses.push({ key, ctx, reason, delay });
+    // Arm the whitespace fault only for a lone allowed key opening a window, and close that
+    // window after the action: the strict whitespace check runs on exactly one allowed key
+    // with no refused key in the window to rename a wrong-place change.
+    if (INJECT === 'whitespace' && single && reason === null && presses.length === 1 && !whitespaceInjected) {
+      await page.evaluate(() => { window.__probe.armed = true; });
+      closeAfterAction = true;
+    }
     if (reason === null && key.length > 1 && ctx.to === ctx.from) {
       const unit = key === 'Backspace' ? ctx.nodeText[ctx.nodeAt - 1] : ctx.nodeText[ctx.nodeEnd];
       if (unit && '–—…'.includes(unit)) stats.deleteSmart += 1;
@@ -424,7 +479,7 @@ async function runSeed(seed) {
         const k = random.pick(['Backspace', 'Delete']);
         list.push(`aimCaret+key(${JSON.stringify(k)})`);
         await aimCaret();
-        await press(k);
+        await press(k, true);
         break;
       }
       case 'burstswitch': {
@@ -441,7 +496,7 @@ async function runSeed(seed) {
       }
       case 'arrow': { const k = random.pick(['ArrowLeft', 'ArrowRight']); list.push(k); await page.keyboard.press(k); break; }
       case 'select': list.push('select'); await selectWord(); break;
-      case 'key': { const k = random.pick(EDIT_KEYS); list.push(`key(${JSON.stringify(k)})`); await press(k); break; }
+      case 'key': { const k = random.pick(EDIT_KEYS); list.push(`key(${JSON.stringify(k)})`); await press(k, true); break; }
       case 'burst': {
         const keys = Array.from({ length: 2 + random.int(2) }, () => random.pick(EDIT_KEYS));
         list.push(`burst(${JSON.stringify(keys)})`);
@@ -491,7 +546,7 @@ async function runSeed(seed) {
     ran += 1;
     await page.waitForTimeout(random.pick([10, 25, 60]));
     // Keys that leave a write in flight may be followed by more actions before the file is read.
-    const pending = presses.length > 0 && random.chance(0.45) && ran - windowStart < 4;
+    const pending = !closeAfterAction && presses.length > 0 && random.chance(0.45) && ran - windowStart < 4;
     if (pending && ran < ACTIONS) continue;
     await idle();
     const calls = await page.evaluate(() => window.__probe.edits.splice(0));
@@ -503,11 +558,19 @@ async function runSeed(seed) {
     }
     stats.changed += Object.keys(after).filter((path) => after[path] !== before[path]).length;
     for (const hit of found) hits.push({ ...hit, seed, actions: ran, list: list.slice(), window: list.slice(windowStart) });
+    const pageErrors = drainPageErrors(ran);
+    for (const hit of pageErrors) hits.push(hit);
     before = after;
     presses = [];
     windowStart = ran;
-    if (found.length && !KEEP_GOING) break;
+    if (INJECT === 'whitespace' && closeAfterAction) {
+      if (!whitespaceInjected) whitespaceInjected = await page.evaluate(() => window.__probe.injected);
+      await page.evaluate(() => { window.__probe.armed = false; });
+      closeAfterAction = false;
+    }
+    if ((found.length || pageErrors.length) && !KEEP_GOING) break;
   }
+  for (const hit of drainPageErrors(ran)) hits.push(hit);
   await session.close();
   return { hits, actions: ran, files, stats };
 }
@@ -528,7 +591,8 @@ for (const seed of SEED_LIST) {
     violations += 1;
     const secs = ((Date.now() - began) / 1000).toFixed(1);
     console.log(`VIOLATION ${hit.kind} seed=${hit.seed} actions=${hit.actions} after ${secs} s`);
-    console.log(`  file ${hit.path}${hit.change ? ` removed=${JSON.stringify(hit.change.removed)} inserted=${JSON.stringify(hit.change.inserted)}` : ''}`);
+    if (hit.error) console.log(`  error ${JSON.stringify(hit.error)}`);
+    else console.log(`  file ${hit.path}${hit.change ? ` removed=${JSON.stringify(hit.change.removed)} inserted=${JSON.stringify(hit.change.inserted)}` : ''}`);
     console.log(`  window ${JSON.stringify(hit.window)}`);
     console.log(`  actions ${JSON.stringify(hit.list)}`);
     if (!first.has(hit.kind)) first.set(hit.kind, { seed: hit.seed, actionsInSeed: hit.actions, actionsTotal: before + hit.actions, seconds: secs });
