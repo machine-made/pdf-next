@@ -11,6 +11,9 @@
 - Fixed comments from an older `_review.json` without a file name staying hidden: the document opened beside it now takes them.
 - Fixed the message that the text around the caret is gone being replaced by "Reloaded" after a file changed on disk.
 
+- Fixed a dropped composition leaving its accent on the Markdown after a refused write: the rendered text is refreshed from the file instead, including in raw view, and a composition started in a link or code block while a write runs is now refused.
+- Fixed an Edit box save overwriting a newer box after its write was refused: only the newest refused edit keeps its text in the box.
+- Fixed the status line replacing a refusal with a later message: a refused write, a dropped composition and a dropped edit each keep their message.
 ## 0.19.1
 
 - Fixed opening a file from a Linux file manager: the `.desktop` entry now passes the file (`%F`) and lists the PDF, image and Markdown types, so pdf-next appears under Open with.
