@@ -766,9 +766,11 @@ bun run build    # installers into src-tauri/target/release/bundle
 
 ### A faster build for daily work
 
-`cargo build --profile release-dev` in `src-tauri/` builds an optimised binary for daily work: it inherits `[profile.release]` but turns LTO off, compiles with 16 codegen units and keeps incremental builds on, so a rebuild after one edit takes seconds instead of a minute. Releases still use `cargo build --release` — `[profile.release]` itself is unchanged, byte for byte.
+`bunx tauri build --no-bundle -- --profile release-dev` builds an optimised binary for daily work. It inherits `[profile.release]` but turns LTO off, compiles with 16 codegen units and keeps incremental builds on. A rebuild after one edit takes seconds instead of a minute. The arguments after `--` go to cargo, so `--profile release-dev` selects the profile. The binary lands in `src-tauri/target/release-dev/`.
 
-Tauri's `tauri build` always builds the release profile and takes no `--profile` flag, so there is no Tauri command for it. Run the plain `cargo` command above; the `pdf-next` binary lands in `src-tauri/target/release-dev/`.
+Plain `cargo build` is not a release build. The Tauri CLI adds the `custom-protocol` feature and compiles in dev mode, so it is not the same as the release binary.
+
+Releases use `bun run build`. It makes the installers into `src-tauri/target/release/bundle`. `[profile.release]` itself is unchanged, byte for byte.
 
 On Ubuntu, install the webview dependencies first:
 
