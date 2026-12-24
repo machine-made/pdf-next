@@ -19,24 +19,22 @@ concurrency:
   group: review-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  review-gate:
-    # Bot-authored dependency PRs and draft PRs: the job is skipped, which passes a required check.
+  # Refuse review while mise run check is red.
+  review-gate-check:
     if: >-
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.user.login != 'renovate[bot]' &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        id: merge_checkout
-        continue-on-error: true
-        timeout-minutes: 2
+      - name: Checkout head for pre-review check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
           persist-credentials: false
-      # Refuse review while mise run check is red.
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
@@ -68,6 +66,31 @@ jobs:
             exit 1
           fi
           mise run check
+  review-gate:
+    # Bot-authored dependency PRs and draft PRs: the job is skipped, which passes a required check.
+    needs: review-gate-check
+    if: >-
+      always() && (
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.user.login != 'renovate[bot]' &&
+      github.event.pull_request.draft == false
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Require a green check job
+        if: ${{ cancelled() || needs.review-gate-check.result != 'success' }}
+        run: |
+          echo "::error::mise run check did not pass; refusing review"
+          exit 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        id: merge_checkout
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - name: Wait for both bots, then decide
         env:
           GH_TOKEN: ${{ github.token }}
