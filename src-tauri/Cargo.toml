@@ -99,3 +99,13 @@ codegen-units = 1
 # Linux (13.4 MB against 12.0 MB).
 panic = "unwind"
 strip = true
+
+# An optimised build for daily work: it inherits [profile.release] but turns
+# LTO off, compiles with 16 codegen units and keeps incremental builds on, so
+# a rebuild after one edit takes seconds instead of a minute. Releases still
+# use [profile.release] above, byte for byte unchanged.
+[profile.release-dev]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true

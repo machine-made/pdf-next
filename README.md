@@ -764,6 +764,14 @@ bun run dev      # dev window with reload
 bun run build    # installers into src-tauri/target/release/bundle
 ```
 
+### A faster build for daily work
+
+`bunx tauri build --no-bundle -- --profile release-dev` builds an optimised binary for daily work. It inherits `[profile.release]` but turns LTO off, compiles with 16 codegen units and keeps incremental builds on. A rebuild after one edit takes seconds instead of a minute. The arguments after `--` go to cargo, so `--profile release-dev` selects the profile. The binary lands in `src-tauri/target/release-dev/`.
+
+Plain `cargo build` is not a release build. It compiles the app in Tauri's dev mode. The Tauri CLI adds the `custom-protocol` feature, which turns dev mode off.
+
+Releases use `bun run build`. It makes the installers into `src-tauri/target/release/bundle`. `[profile.release]` itself is unchanged, byte for byte.
+
 On Ubuntu, install the webview dependencies first:
 
 ```bash
