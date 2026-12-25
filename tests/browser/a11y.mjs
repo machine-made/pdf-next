@@ -18,6 +18,8 @@ const audit = async (page, ok, name) => {
     const bar = document.getElementById('bar');
     bar.style.transition = 'none';
     bar.style.opacity = '1';
+    // The status message fades over 120 ms. Without the transition it is at its end state (shown or hidden), not part-way.
+    document.getElementById('status').style.transition = 'none';
   });
   await page.evaluate(axe); // evaluate, not a script tag: the page has the app CSP
   const result = await page.evaluate(() => window.axe.run(document, {
