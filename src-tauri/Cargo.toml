@@ -35,7 +35,7 @@ unicode-normalization = "0.1"
 open = "5"
 # TeX to MathML Core. Pinned: the allowlist in main.rs lists the tags and
 # attributes this version writes, and a test fails if an upgrade adds one.
-math-core = { version = "=0.9.0", default-features = false }
+math-core = { version = "=0.9.1", default-features = false }
 # Pure-Rust PDF shrink (no Ghostscript). Writes `{stem}_reduced.pdf`.
 picamatl = "0.4"
 # Use the same parser as picamatl to bound load-time stream decompression.
@@ -68,7 +68,7 @@ gio = "0.22"
 # The release binary is a GUI-subsystem executable, which has no console of its
 # own; attaching to the parent's is what lets `--help` and `opened …` print.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_System_Console",
     "Win32_Graphics_Printing",
     # SHFileOperationW, which sends a file to the Recycle Bin, and
@@ -83,7 +83,7 @@ windows-sys = { version = "0.61", features = [
 # controller Tauri already owns. Both crates come in with tauri; the versions
 # are pinned to its own so the interfaces are the same types.
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation"] }
+windows = { version = "0.101", features = ["Win32_Foundation"] }
 
 # Property tests of the review store and the Markdown sanitizer (src/properties.rs).
 [dev-dependencies]
