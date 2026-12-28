@@ -1824,6 +1824,9 @@ async function trashShownFile() {
     setStatus('Wait for the write to end', { error: true });
     return;
   }
+  // The frontend gate also exercises this function alone, without the presentation state in its test context.
+  const onSlide = () => typeof presentation !== 'undefined' && presentation;
+  if (onSlide()) return;
   if (!file) {
     return;
   }
@@ -1840,12 +1843,14 @@ async function trashShownFile() {
     setStatus('Wait for the write to end', { error: true });
     return;
   }
+  if (onSlide() || state.file?.path !== file.path) return;
   const question = permanent
     ? `${file.name} is in a folder without a ${bin}. Delete it permanently?`
     : `Move ${file.name} to the ${bin}?`;
   if (!window.confirm(question)) {
     return;
   }
+  if (onSlide() || state.file?.path !== file.path) return;
   // Read the folder now: the list loaded at open time may not have arrived.
   let siblings = [];
   if (file.kind === 'image') {
@@ -1857,6 +1862,7 @@ async function trashShownFile() {
     }
   }
   const index = siblings.indexOf(file.path);
+  if (onSlide() || state.file?.path !== file.path || writeBusy || writeQueue.length) return;
   try {
     await invoke('trash_document', { path: file.path, permanent });
   } catch (error) {
@@ -5601,7 +5607,7 @@ function scheduleReviewHeal(heals) {
     reviewHealTimer = 0;
     let store = null;
     for (const { id, patch, expected } of heals) {
-      if (state.generation !== generation || state.file?.path !== path) return;
+      if (presentation || state.generation !== generation || state.file?.path !== path) return;
       try {
         store = await invoke('patch_review', { document: path, id, patch, expected });
       } catch {
@@ -6014,7 +6020,7 @@ async function saveEditBox() {
     'an edit from the Edit box was not written');
   // A write that was not made keeps the text in the box, so the save can be tried again. A box opened or saved
   // since is newer: this older text is dropped.
-  if (result?.refused && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
+  if (result?.refused && !presentation && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
     state.pendingEdit = pending;
     ui.editText.value = replacement;
     ui.editBox.hidden = false;
@@ -6419,10 +6425,18 @@ async function writeNow(edit, label) {
         at: now,
         run: async () => {
           let digest = entry.digest;
-          for (const step of [...entry.edits].reverse()) {
+          while (entry.edits.length) {
+            if (presentation) {
+              entry.digest = digest;
+              pushUndo(entry);
+              if (state.file?.path === path) await openFile(state.file, { preserveView: true });
+              return;
+            }
+            const step = entry.edits.at(-1);
             digest = await invoke('edit_markdown', {
               path, expectedDigest: digest, start: step.start, expectedText: step.replacement, replacement: step.expected,
             });
+            entry.edits.pop();
           }
           if (state.file?.path === path) {
             state.caret = null;
