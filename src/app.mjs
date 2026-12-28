@@ -1825,7 +1825,8 @@ async function trashShownFile() {
     return;
   }
   // The frontend gate also exercises this function alone, without the presentation state in its test context.
-  const onSlide = () => typeof presentation !== 'undefined' && presentation;
+  const onSlide = () => (typeof presentation !== 'undefined' && presentation) ||
+    (typeof presentationStarting !== 'undefined' && presentationStarting);
   if (onSlide()) return;
   if (!file) {
     return;
@@ -5593,6 +5594,7 @@ function markdownHealPatch(review, joined, found, first, last) {
 }
 
 let reviewHealTimer = 0;
+let pendingReviewHeal = null;
 
 /// Write healed locations back, after the paint and out of its way. Each
 /// write is a compare-and-swap: a record changed meanwhile (by an agent, or
@@ -5600,14 +5602,21 @@ let reviewHealTimer = 0;
 function scheduleReviewHeal(heals) {
   window.clearTimeout(reviewHealTimer);
   reviewHealTimer = 0;
+  pendingReviewHeal = null;
   if (!heals.length || state.file?.kind !== 'markdown') return;
   const path = state.file.path;
   const generation = state.generation;
   reviewHealTimer = window.setTimeout(async () => {
     reviewHealTimer = 0;
+    if (presentationActive()) {
+      pendingReviewHeal = () => {
+        if (state.generation === generation && state.file?.path === path) scheduleReviewHeal(heals);
+      };
+      return;
+    }
     let store = null;
     for (const { id, patch, expected } of heals) {
-      if (presentation || state.generation !== generation || state.file?.path !== path) return;
+      if (presentationActive() || state.generation !== generation || state.file?.path !== path) return;
       try {
         store = await invoke('patch_review', { document: path, id, patch, expected });
       } catch {
@@ -6020,7 +6029,7 @@ async function saveEditBox() {
     'an edit from the Edit box was not written');
   // A write that was not made keeps the text in the box, so the save can be tried again. A box opened or saved
   // since is newer: this older text is dropped.
-  if (result?.refused && !presentation && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
+  if (result?.refused && !presentationActive() && state.file?.path === pending.path && !state.pendingEdit && save === editSaves) {
     state.pendingEdit = pending;
     ui.editText.value = replacement;
     ui.editBox.hidden = false;
@@ -6320,7 +6329,7 @@ async function drainWrites() {
       const task = writeQueue.shift();
       // A task that throws is a refusal: nothing else may be left queued with no drain running.
       let result;
-      if (presentation && !task.keep) {
+      if (presentationActive() && !task.keep) {
         // A slide is read, not edited. The one task already running when the presentation began may finish (it
         // began before); everything queued behind it is refused here, so a key typed earlier is not written later.
         result = { refused: 'A presentation does not write the file' };
@@ -6396,7 +6405,7 @@ async function writeNow(edit, label) {
   const after = edit.after ?? null;
   const file = state.file;
   // The last lock: whatever calls this, a presentation writes nothing (the queue runner refuses first).
-  if (presentation) return { refused: 'A presentation does not write the file' };
+  if (presentationActive()) return { refused: 'A presentation does not write the file' };
   if (!file || expected === replacement) return 'skipped';
   const path = file.path;
   const digest = edit.digest ?? state.markdownDigest;
@@ -6426,10 +6435,13 @@ async function writeNow(edit, label) {
         run: async () => {
           let digest = entry.digest;
           while (entry.edits.length) {
-            if (presentation) {
+            if (presentationActive()) {
               entry.digest = digest;
               pushUndo(entry);
-              if (state.file?.path === path) await openFile(state.file, { preserveView: true });
+              if (state.file?.path === path) {
+                state.caret = null;
+                await openFile(state.file, { preserveView: true });
+              }
               return;
             }
             const step = entry.edits.at(-1);
@@ -6462,9 +6474,9 @@ async function writeNow(edit, label) {
 /// Ctrl+Z and the Undo buttons: the undo waits for the queued writes, then runs.
 function requestUndo() {
   // A slide is read, not edited: an undo would write the file (or the inbox) from it.
-  if (presentation) return;
+  if (presentationActive()) return;
   enqueueWrite(async () => {
-    if (presentation) return 'ok';
+    if (presentationActive()) return 'ok';
     if (!(await undoLast())) setStatus('Nothing to undo');
     return 'ok';
   });
@@ -7683,6 +7695,7 @@ function fitPresentation() {
 
 /// True from the first await of a start until it ends: a second F5, or a tab switch, cannot start another.
 let presentationStarting = false;
+function presentationActive() { return presentation || presentationStarting; }
 
 async function startPresentation() {
   const kind = state.file?.kind;
@@ -7762,6 +7775,9 @@ async function stopPresentation() {
   const saved = presentation;
   if (!saved) return;
   presentation = null;
+  const heal = pendingReviewHeal;
+  pendingReviewHeal = null;
+  heal?.();
   document.body.classList.remove('presenting');
   ui.markdown.contentEditable = 'true';
   const here = () => state.file?.path === saved.path;

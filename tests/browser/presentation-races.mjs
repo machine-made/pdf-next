@@ -3,6 +3,7 @@ import { start } from './harness.mjs';
 
 const raw = 'Hello brave new world.\n\nSecond paragraph here.\n';
 let failures = 0;
+let pageErrors = 0;
 const check = (session, condition, message) => {
   if (!session.ok(condition, message)) failures += 1;
 };
@@ -36,6 +37,7 @@ const point = (page, word) => page.evaluate((word) => {
   check(s, await presenting(page) && await page.$eval('#editBox', (box) => box.hidden) && await writes(page) === 1,
     'A dropped Edit save does not reopen its box over a slide');
   await s.close();
+  pageErrors += s.errors.length;
 }
 
 // A grouped undo has multiple inverse steps. F5 between them must stop the rest.
@@ -53,6 +55,7 @@ const point = (page, word) => page.evaluate((word) => {
   await page.evaluate(() => { window.__editDelay = 700; });
   await page.keyboard.press('Control+z');
   await page.waitForFunction((n) => window.__calls.filter(([cmd]) => cmd === 'edit_markdown').length > n, before);
+  await page.evaluate(() => { window.__fullscreenDelay = 1000; });
   await page.keyboard.press('F5');
   await wait(page, 1600);
   check(s, before === 2 && await presenting(page) && await writes(page) === before + 1,
@@ -64,6 +67,7 @@ const point = (page, word) => page.evaluate((word) => {
   check(s, await writes(page) === before + 2 && await page.evaluate(() => window.__files['/d/a.md']) === raw,
     'The remaining inverse step can be undone after Esc');
   await s.close();
+  pageErrors += s.errors.length;
 }
 
 // Trash planning is asynchronous. F5 while it waits must cancel the confirmation.
@@ -81,6 +85,7 @@ const point = (page, word) => page.evaluate((word) => {
   check(s, await presenting(page) && calls.includes('trash_plan') && !calls.includes('trash_document') && dialogs === 0,
     `Trash planned before F5 never confirms or executes (${dialogs} dialogs)`);
   await s.close();
+  pageErrors += s.errors.length;
 }
 
 // A review heal queued by a previous paint must not write the sidecar after F5.
@@ -102,6 +107,16 @@ const point = (page, word) => page.evaluate((word) => {
   await wait(page, 750);
   const patches = await page.evaluate(() => window.__calls.filter(([cmd]) => cmd === 'patch_review').length);
   check(s, await presenting(page) && patches === 0, `Review heal scheduled before F5 does not write on a slide (${patches} patches)`);
+  await page.keyboard.press('Escape');
+  await wait(page, 600);
+  const healed = await page.evaluate(() => window.__calls.filter(([cmd]) => cmd === 'patch_review').length);
+  check(s, healed === 1, `The deferred review heal runs after Esc (${healed} patches)`);
+  if (process.env.PRESENTATION_RACES_INJECT_PAGE_ERROR === '1') {
+    await page.evaluate(() => setTimeout(() => { throw new Error('injected page error'); }, 0));
+    await wait(page, 50);
+  }
   await s.close();
+  pageErrors += s.errors.length;
 }
-process.exitCode = failures ? 1 : 0;
+if (pageErrors) console.log(`page errors: ${pageErrors}`);
+process.exitCode = failures || pageErrors ? 1 : 0;
