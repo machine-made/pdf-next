@@ -88,6 +88,28 @@ const point = (page, word) => page.evaluate((word) => {
   pageErrors += s.errors.length;
 }
 
+// A note opened while F5 waits on fullscreen must not write a review sidecar.
+{
+  const s = await start({ files: { '/d/a.md': raw } });
+  const { page, selectText } = s;
+  await page.evaluate(() => { window.__fullscreenDelay = 1500; });
+  await page.keyboard.press('F5');
+  await wait(page, 200);
+  await selectText('#markdown', 'brave');
+  await page.keyboard.press('Control+Shift+N');
+  const boxOpen = await page.$eval('#noteBox', (box) => !box.hidden);
+  if (boxOpen) {
+    await page.selectOption('#noteAction', 'check');
+    await page.click('#noteSave');
+  }
+  await wait(page, 1600);
+  const saves = await page.evaluate(() => window.__calls.filter(([cmd]) => cmd === 'append_review').length);
+  check(s, await presenting(page) && !boxOpen && saves === 0,
+    `A note cannot open or save during F5 startup (${boxOpen} open, ${saves} saves)`);
+  await s.close();
+  pageErrors += s.errors.length;
+}
+
 // A review heal queued by a previous paint must not write the sidecar after F5.
 {
   const s = await start({ files: { '/d/a.md': raw } });

@@ -3974,7 +3974,7 @@ let reviewAnchorRect = null;
 
 function openNoteBox(action = 'improve') {
   // A slide is read, not annotated: a note could insert text into the file.
-  if (presentation) return;
+  if (presentationActive()) return;
   const picked = describeSelection({ context: true });
   const range = selectionInDocument();
   const rect =
@@ -4089,7 +4089,7 @@ function updateNotePlaceholder() {
 }
 
 async function insertNoteParenthetical() {
-  if (presentation) return;
+  if (presentationActive()) return;
   const picked = state.pendingNote;
   const text = ui.noteText.value.trim();
   if (!picked || picked.kind !== 'markdown' || !state.file || state.file.kind !== 'markdown') {
@@ -4141,7 +4141,7 @@ function closeNoteBox() {
 let noteSaveInFlight = false;
 
 async function saveNote() {
-  if (!state.pendingNote || !state.file) {
+  if (presentationActive() || !state.pendingNote || !state.file) {
     return;
   }
   if (noteSaveInFlight) return;
@@ -4175,13 +4175,13 @@ async function saveNote() {
         digest = 'unverified';
       }
       // The digest can take a while: a presentation that began meanwhile saves no review.
-      if (state.file?.path !== path || presentation) return;
+      if (state.file?.path !== path || presentationActive()) return;
       anchor = { ...anchor, documentRevision: digest };
       source = digest.startsWith('sha256:')
         ? await optionalSourceHint(path, anchor.position, digest)
         : null;
       sourceHintUnavailable = !source;
-      if (state.file?.path !== path || presentation) return;
+      if (state.file?.path !== path || presentationActive()) return;
     }
     const before = picked.kind === 'markdown' ? passageSource(state.markdownSource, picked.at) : '';
     const review = {
@@ -4199,7 +4199,7 @@ async function saveNote() {
       ...(requests.length ? { requests } : {}),
       ...(before ? { before } : {}),
     };
-    if (presentation) return;
+    if (presentationActive()) return;
     const store = await invoke('append_review', {
       document: path,
       review,
@@ -4215,7 +4215,7 @@ async function saveNote() {
       ui.noteText.value = '';
     }
     // A review whose write began before the presentation is kept, but the panel is not opened over a slide.
-    if (!presentation) await setReviewOpen(true);
+    if (!presentationActive()) await setReviewOpen(true);
     const added = store.reviews[store.reviews.length - 1];
     if (added?.id) {
       selectReview(added.id);
