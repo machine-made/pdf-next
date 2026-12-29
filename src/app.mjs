@@ -4141,7 +4141,8 @@ function closeNoteBox() {
 let noteSaveInFlight = false;
 
 async function saveNote() {
-  if (presentationActive() || !state.pendingNote || !state.file) {
+  const onSlide = () => presentation || (typeof presentationStarting !== 'undefined' && presentationStarting);
+  if (onSlide() || !state.pendingNote || !state.file) {
     return;
   }
   if (noteSaveInFlight) return;
@@ -4175,14 +4176,15 @@ async function saveNote() {
         digest = 'unverified';
       }
       // The digest can take a while: a presentation that began meanwhile saves no review.
-      if (state.file?.path !== path || presentationActive()) return;
+      if (state.file?.path !== path || onSlide()) return;
       anchor = { ...anchor, documentRevision: digest };
       source = digest.startsWith('sha256:')
         ? await optionalSourceHint(path, anchor.position, digest)
         : null;
       sourceHintUnavailable = !source;
-      if (state.file?.path !== path || presentationActive()) return;
+      if (state.file?.path !== path || onSlide()) return;
     }
+    if (onSlide()) return;
     const before = picked.kind === 'markdown' ? passageSource(state.markdownSource, picked.at) : '';
     const review = {
       file: picked.file,
@@ -4199,7 +4201,7 @@ async function saveNote() {
       ...(requests.length ? { requests } : {}),
       ...(before ? { before } : {}),
     };
-    if (presentationActive()) return;
+    if (presentation) return;
     const store = await invoke('append_review', {
       document: path,
       review,
@@ -4215,7 +4217,7 @@ async function saveNote() {
       ui.noteText.value = '';
     }
     // A review whose write began before the presentation is kept, but the panel is not opened over a slide.
-    if (!presentationActive()) await setReviewOpen(true);
+    if (!onSlide()) await setReviewOpen(true);
     const added = store.reviews[store.reviews.length - 1];
     if (added?.id) {
       selectReview(added.id);
