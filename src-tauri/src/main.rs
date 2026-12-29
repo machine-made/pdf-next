@@ -1090,7 +1090,87 @@ impl Default for MathBudget {
 /// a heading. A command it does not know is shown as red text and the rest of
 /// the equation still renders. No annotation, which would carry the TeX source
 /// through unescaped.
-fn math_converter() -> math_core::LatexToMathML {
+struct MathConverter(math_core::LatexToMathML);
+
+impl MathConverter {
+    #[cfg(test)]
+    fn convert_with_local_state(
+        &self,
+        tex: &str,
+        mode: math_core::MathDisplay,
+    ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
+        let normalized = normalize_embedded_display_math(tex);
+        if mode == math_core::MathDisplay::Inline && normalized != tex {
+            return self
+                .0
+                .convert_with_local_state(&normalized, mode)
+                .or_else(|_| {
+                    self.0
+                        .convert_with_local_state(tex, math_core::MathDisplay::Block)
+                });
+        }
+        self.0.convert_with_local_state(tex, mode).or_else(|error| {
+            if normalized == tex {
+                Err(error)
+            } else {
+                self.0.convert_with_local_state(&normalized, mode)
+            }
+        })
+    }
+
+    fn convert_with_global_state(
+        &mut self,
+        tex: &str,
+        mode: math_core::MathDisplay,
+    ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
+        let normalized = normalize_embedded_display_math(tex);
+        if mode == math_core::MathDisplay::Inline && normalized != tex {
+            return self
+                .0
+                .convert_with_global_state(&normalized, mode)
+                .or_else(|_| {
+                    self.0
+                        .convert_with_global_state(tex, math_core::MathDisplay::Block)
+                });
+        }
+        self.0
+            .convert_with_global_state(tex, mode)
+            .or_else(|error| {
+                if normalized == tex {
+                    Err(error)
+                } else {
+                    self.0.convert_with_global_state(&normalized, mode)
+                }
+            })
+    }
+}
+
+/// math-core 0.9.1 requires display environments to fill a block equation.
+/// Inside `$...$`, and when several environments share one expression, use
+/// their nested equivalents so the original Markdown still renders as math.
+fn normalize_embedded_display_math(tex: &str) -> String {
+    let mut normalized = tex.to_string();
+    for (outer, inner) in [
+        ("align", "aligned"),
+        ("align*", "aligned"),
+        ("gather", "gathered"),
+        ("gather*", "gathered"),
+        ("multline", "gathered"),
+        ("multline*", "gathered"),
+        ("equation", ""),
+        ("equation*", ""),
+    ] {
+        normalized = normalized
+            .replace(
+                &format!(r"\begin{{{outer}}}"),
+                &format!(r"\begin{{{inner}}}"),
+            )
+            .replace(&format!(r"\end{{{outer}}}"), &format!(r"\end{{{inner}}}"));
+    }
+    normalized.replace(r"\begin{}", "").replace(r"\end{}", "")
+}
+
+fn math_converter() -> MathConverter {
     let config = math_core::MathCoreConfig {
         global_group: true,
         ignore_unknown_commands: true,
@@ -1099,7 +1179,9 @@ fn math_converter() -> math_core::LatexToMathML {
         id_prefix: "math:".into(),
         ..Default::default()
     };
-    math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse")
+    MathConverter(
+        math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse"),
+    )
 }
 
 fn math_source(tex: &str) -> String {
@@ -1284,7 +1366,7 @@ fn math_definition_is_bounded(tokens: &mut TexTokens, plain_def: bool) -> bool {
 /// fails, or whose markup would overrun the document's output budget, is
 /// shown as its escaped source.
 fn render_math(
-    converter: &mut math_core::LatexToMathML,
+    converter: &mut MathConverter,
     tex: &str,
     display: bool,
     budget: &mut MathBudget,
