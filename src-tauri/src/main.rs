@@ -5276,6 +5276,18 @@ fn settle_reviews(store: &mut ReviewFile, source: &str, basename: &str) -> Settl
     settled
 }
 
+fn settle_markdown_if_quiet(
+    doc_path: &ReviewPath,
+    store: &mut ReviewFile,
+    basename: &str,
+) -> Result<Settled, String> {
+    let source = read_markdown_source(doc_path)?;
+    if source.trim().is_empty() || written_recently(doc_path) {
+        return Ok(Settled::Nothing);
+    }
+    Ok(settle_reviews(store, &source, basename))
+}
+
 /// Bring a document's store up to date: move a store from before 0.19 to its
 /// new place, and for Markdown close the comments whose text was edited or
 /// removed (see `settle_reviews`). Runs when the app opens a file, when the
@@ -5326,10 +5338,7 @@ fn settle_document(doc_path: &ReviewPath) -> Result<bool, String> {
         Settled::Nothing
     };
     if has_work(&store) {
-        let source = read_markdown_source(doc_path)?;
-        if !source.trim().is_empty() && !written_recently(doc_path) {
-            settled = settled.max(settle_reviews(&mut store, &source, &basename));
-        }
+        settled = settled.max(settle_markdown_if_quiet(doc_path, &mut store, &basename)?);
     }
     if settled == Settled::Nothing {
         return Ok(false);
@@ -5626,6 +5635,11 @@ fn change_review_comment(
         return Err("review conflict: comment changed on disk".into());
     }
     review.comment = comment.trim().to_string();
+    // The document can change before the watcher runs. Save the updated
+    // inbox in this revision, even if the source cannot be read right now.
+    if kind_for(&doc_path) == "markdown" {
+        let _ = settle_markdown_if_quiet(&doc_path, &mut store, &basename);
+    }
     save_store(&doc_path, &mut store)?;
     Ok(reviews_for_file(store, &basename))
 }
@@ -11225,6 +11239,49 @@ r2 L40-42 delete | \"the slab burns from both faces at once, so the burning area
             !super::settle_document(&doc).unwrap(),
             "the same text is not looked at again"
         );
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_comment_edit_settles_a_changed_quote_in_the_same_revision() {
+        let (dir, md, allowed, doc) = verified_tree("inbox_edit_settle");
+        let path = md.to_str().unwrap();
+        let before = list_reviews(path, &allowed).unwrap();
+        edit(
+            &md,
+            include_str!("../../tests/fixtures/relocate/edited-quote.md"),
+        );
+        assert!(change_review_comment(path, "r1", "stale", "lost", &allowed).is_err());
+        assert_eq!(super::load_store(&doc).unwrap().revision, before.revision);
+        let saved = change_review_comment(path, "r1", "", " updated ", &allowed).unwrap();
+        assert_eq!(saved.revision, before.revision + 1);
+        assert_eq!(status_of(&saved, "r1"), "done");
+        assert_eq!(status_of(&saved, "r2"), "open");
+        let stored = super::load_store(&doc).unwrap();
+        assert_eq!(field(&stored, "r1", "comment"), "updated");
+        assert_eq!(field(&stored, "r1", "resolution"), super::CLOSED_EDITED);
+        drop((doc, allowed));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn inbox_comment_edit_waits_for_a_finished_document() {
+        let (dir, md, allowed, doc) = verified_tree("inbox_edit_quiet");
+        let path = md.to_str().unwrap();
+        let changed = include_str!("../../tests/fixtures/relocate/edited-quote.md");
+        edit(&md, "   ");
+        let empty = change_review_comment(path, "r1", "", "first", &allowed).unwrap();
+        assert_eq!(status_of(&empty, "r1"), "open");
+        std::fs::write(&md, changed).unwrap();
+        assert!(super::written_recently(&doc));
+        let recent = change_review_comment(path, "r1", "first", "second", &allowed).unwrap();
+        assert_eq!(status_of(&recent, "r1"), "open");
+        edit(&md, changed);
+        super::settle_document(&doc).unwrap();
+        let stored = super::load_store(&doc).unwrap();
+        assert_eq!(status_of(&stored, "r1"), "done");
+        assert_eq!(field(&stored, "r1", "comment"), "second");
         drop((doc, allowed));
         std::fs::remove_dir_all(dir).unwrap();
     }
