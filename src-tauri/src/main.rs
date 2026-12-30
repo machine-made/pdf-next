@@ -1103,11 +1103,9 @@ impl MathConverter {
         if mode == math_core::MathDisplay::Inline && normalized != tex {
             return self
                 .0
-                .convert_with_local_state(&normalized, mode)
-                .or_else(|_| {
-                    self.0
-                        .convert_with_local_state(tex, math_core::MathDisplay::Block)
-                });
+                .convert_with_local_state(tex, math_core::MathDisplay::Block)
+                .map(inline_math_root)
+                .or_else(|_| self.0.convert_with_local_state(&normalized, mode));
         }
         self.0.convert_with_local_state(tex, mode).or_else(|error| {
             if normalized == tex {
@@ -1127,11 +1125,9 @@ impl MathConverter {
         if mode == math_core::MathDisplay::Inline && normalized != tex {
             return self
                 .0
-                .convert_with_global_state(&normalized, mode)
-                .or_else(|_| {
-                    self.0
-                        .convert_with_global_state(tex, math_core::MathDisplay::Block)
-                });
+                .convert_with_global_state(tex, math_core::MathDisplay::Block)
+                .map(inline_math_root)
+                .or_else(|_| self.0.convert_with_global_state(&normalized, mode));
         }
         self.0
             .convert_with_global_state(tex, mode)
@@ -1145,9 +1141,14 @@ impl MathConverter {
     }
 }
 
+fn inline_math_root(mut result: math_core::ConvertResult) -> math_core::ConvertResult {
+    result.mathml = result.mathml.replacen(" display=\"block\"", "", 1);
+    result
+}
+
 /// math-core 0.9.1 requires display environments to fill a block equation.
-/// Inside `$...$`, and when several environments share one expression, use
-/// their nested equivalents so the original Markdown still renders as math.
+/// A display environment inside `$...$` keeps its block layout and numbering.
+/// When several environments share one expression, use their nested equivalents.
 fn normalize_embedded_display_math(tex: &str) -> String {
     let mut normalized = tex.to_string();
     for (outer, inner) in [
