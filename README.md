@@ -857,7 +857,7 @@ file that records its source and checksum.
 | [open](https://github.com/Byron/open-rs) | 5.4.5 | Hands a checked web link to the default browser. | MIT |
 | percent-encoding | 2.3.2 | Encodes local paths for the document protocol. | MIT / Apache-2.0 |
 | [diff-match-patch-rs](https://github.com/AnubhabB/diff-match-patch-rs) | 0.5.1 | `reviews relocate`: finds a review quote whose words were edited, near its old line. | MIT / Apache-2.0 |
-| gio (Linux), objc2 (macOS), windows-sys (Windows) | 0.22 / 0.6 / 0.61 | Move to trash, the macOS drag pasteboard, the Windows console and print checks. | MIT (/ Apache-2.0) |
+| gio (Linux), objc2 (macOS), windows-sys (Windows) | 0.22 / 0.6 / 0.101 | Move to trash, the macOS drag pasteboard, the Windows console and print checks. | MIT (/ Apache-2.0) |
 
 **Markdown and TeX**
 
@@ -865,7 +865,7 @@ file that records its source and checksum.
 | --- | --- | --- | --- |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | 0.13.5 | Parses Markdown: CommonMark plus tables, task lists, footnotes, strikethrough, smart punctuation and `$…$` math. | MIT |
 | [ammonia](https://github.com/rust-ammonia/ammonia) | 4.2.4 | Sanitizes the HTML before it reaches the page: no scripts, no event handlers. | MIT / Apache-2.0 |
-| [math-core](https://github.com/tmke8/math-core) | 0.9.0 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
+| [math-core](https://github.com/tmke8/math-core) | 0.9.1 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
 | New Computer Modern Math | in `vendor/math-core` | The equation font. | GUST Font License |
 | Latin Modern Roman | in `vendor/latin-modern` | The default Markdown text font, the TeX look. | GUST Font License |
 | [highlight.js](https://highlightjs.org) | 11.12.0 | Colours code blocks: Bash, C, C++, CMake, diff, Fortran, INI, JavaScript, JSON, Julia, LaTeX, Makefile, MATLAB, Python, Rust, shell, YAML. | BSD 3-Clause |

@@ -1093,27 +1093,45 @@ impl Default for MathBudget {
 struct MathConverter(math_core::LatexToMathML);
 
 impl MathConverter {
+    fn prepared_math(
+        &self,
+        tex: &str,
+        mode: math_core::MathDisplay,
+    ) -> (String, math_core::MathDisplay, bool) {
+        let canonical = tex
+            .replace(r"\begin {", r"\begin{")
+            .replace(r"\end {", r"\end{");
+        let normalized = normalize_embedded_display_math(&canonical);
+        if normalized == canonical || self.0.convert_with_local_state(&canonical, mode).is_ok() {
+            return (canonical, mode, false);
+        }
+        if mode == math_core::MathDisplay::Inline
+            && self
+                .0
+                .convert_with_local_state(&canonical, math_core::MathDisplay::Block)
+                .is_ok()
+        {
+            return (canonical, math_core::MathDisplay::Block, true);
+        }
+        (normalized, mode, false)
+    }
+
     #[cfg(test)]
     fn convert_with_local_state(
         &self,
         tex: &str,
         mode: math_core::MathDisplay,
     ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
-        let normalized = normalize_embedded_display_math(tex);
-        if mode == math_core::MathDisplay::Inline && normalized != tex {
-            return self
-                .0
-                .convert_with_local_state(tex, math_core::MathDisplay::Block)
-                .map(inline_math_root)
-                .or_else(|_| self.0.convert_with_local_state(&normalized, mode));
-        }
-        self.0.convert_with_local_state(tex, mode).or_else(|error| {
-            if normalized == tex {
-                Err(error)
-            } else {
-                self.0.convert_with_local_state(&normalized, mode)
-            }
-        })
+        let (source, selected_mode, inline_root) = self.prepared_math(tex, mode);
+        self.0
+            .convert_with_local_state(&source, selected_mode)
+            .map(|result| {
+                if inline_root {
+                    inline_math_root(result)
+                } else {
+                    result
+                }
+            })
     }
 
     fn convert_with_global_state(
@@ -1121,21 +1139,14 @@ impl MathConverter {
         tex: &str,
         mode: math_core::MathDisplay,
     ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
-        let normalized = normalize_embedded_display_math(tex);
-        if mode == math_core::MathDisplay::Inline && normalized != tex {
-            return self
-                .0
-                .convert_with_global_state(tex, math_core::MathDisplay::Block)
-                .map(inline_math_root)
-                .or_else(|_| self.0.convert_with_global_state(&normalized, mode));
-        }
+        let (source, selected_mode, inline_root) = self.prepared_math(tex, mode);
         self.0
-            .convert_with_global_state(tex, mode)
-            .or_else(|error| {
-                if normalized == tex {
-                    Err(error)
+            .convert_with_global_state(&source, selected_mode)
+            .map(|result| {
+                if inline_root {
+                    inline_math_root(result)
                 } else {
-                    self.0.convert_with_global_state(&normalized, mode)
+                    result
                 }
             })
     }
@@ -6870,6 +6881,72 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unused_display_environment_in_macro_keeps_inline_style() {
+        let html = render_html(r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}\lim_{x\to0}x$");
+        assert!(html.contains("<math>"), "{html}");
+        assert!(
+            !html.contains("display=\"block\"") && !html.contains("width: 100%"),
+            "{html}"
+        );
+        println!("MAC616 unused_macro: {html}");
+    }
+
+    #[test]
+    fn failed_display_mode_probe_does_not_leak_macro_state() {
+        let html =
+            render_html(r"$\newcommand{\foo}{z} x + \begin{align}a&=b\end{align}$ then $\foo$");
+        assert!(html.contains("then <math><mi>z</mi></math>"), "{html}");
+        assert!(!html.contains("<code>"), "{html}");
+        println!("MAC616 mixed_macro: {html}");
+    }
+
+    #[test]
+    fn spaced_begin_align_renders_as_math() {
+        let html = render_html(r"$\begin {align} a &= b \end {align}$");
+        assert!(
+            html.contains("<math>") && html.contains("width: 100%"),
+            "{html}"
+        );
+        assert!(html.contains("(1)") && !html.contains("<code>"), "{html}");
+        println!("MAC616 spaced_begin: {html}");
+    }
+
+    #[test]
+    fn direct_windows_matches_webview2_com() {
+        let lock = include_str!("../Cargo.lock");
+        let package = |name: &str| {
+            lock.split("[[package]]")
+                .find(|section| {
+                    section
+                        .lines()
+                        .any(|line| line == format!("name = \"{name}\""))
+                })
+                .unwrap_or_else(|| panic!("missing {name} in Cargo.lock"))
+        };
+        let windows_dependency = |name: &str| {
+            let version = package(name)
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("\"windows"))
+                .and_then(|version| version.strip_suffix("\","))
+                .unwrap_or_else(|| panic!("missing windows dependency for {name}"));
+            if version.is_empty() {
+                package("windows")
+                    .lines()
+                    .find_map(|line| line.strip_prefix("version = \""))
+                    .and_then(|version| version.strip_suffix('"'))
+                    .expect("windows version in Cargo.lock")
+                    .to_string()
+            } else {
+                version.trim().to_string()
+            }
+        };
+        assert_eq!(
+            windows_dependency("pdf-next"),
+            windows_dependency("webview2-com"),
+            "the direct windows crate must share webview2-com's Interface trait"
+        );
+    }
 
     #[test]
     fn files_exist_reads_only_metadata_and_caps_the_list() {
