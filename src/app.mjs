@@ -479,6 +479,7 @@ async function undoLast() {
 /// Put a removed review back exactly as it was: same ID, same fields, same
 /// place in the list. An unsaved comment draft comes back with it.
 async function restoreRemovedReview(path, record, draft) {
+  if (presentationActive()) return;
   const store = await invoke('restore_review', { document: path, review: record });
   if (state.file?.path !== path) {
     return;
@@ -4757,6 +4758,7 @@ function reopenForm(review) {
 
 /// Back to the agent, with the reader's note in the comment it reads.
 async function reopenReview(review, note, key) {
+  if (presentationActive()) return;
   if (!note) {
     setStatus('Say in a few words what is still wrong');
     return;
@@ -4895,6 +4897,7 @@ async function setReviewOpen(on) {
 }
 
 function toggleReviewPanel() {
+  if (presentationActive()) return;
   if (!state.file || (state.file.kind !== 'markdown' && state.file.kind !== 'pdf')) {
     setStatus('Open a PDF or markdown file first');
     return;
@@ -4944,6 +4947,8 @@ function scheduleCommentSave(id, comment) {
 async function flushCommentSave() {
   window.clearTimeout(commentSaveTimer);
   commentSaveTimer = 0;
+  // Keep drafts made before F5 until the reader leaves the presentation.
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   if (commentFlushPromise) {
     // The running save took its list of drafts before this call. Run the
     // list again when it ends, so an edit made during the save is not left.
@@ -4954,6 +4959,7 @@ async function flushCommentSave() {
     do {
       commentFlushAgain = false;
       for (const pending of [...pendingComments.values()]) {
+        if (typeof presentationActive === 'function' && presentationActive()) return;
         if (pending.path === state.file?.path && !state.reviews.some((review) => review.id === pending.id)) {
           state.reviewConflicts.set(reviewStateKey(pending.path, pending.id), { reason: 'removed' });
           renderReviewList();
@@ -4977,6 +4983,7 @@ async function flushCommentSave() {
 }
 
 async function updateReviewComment(pending, { quiet = false } = {}) {
+  if (typeof presentationActive === 'function' && presentationActive()) return false;
   const { id, path } = pending;
   const generation = state.generation;
   const key = commentDraftKey(path, id);
@@ -5017,6 +5024,7 @@ async function updateReviewComment(pending, { quiet = false } = {}) {
 /// Remove a review at once, with no question asked: the toast and Ctrl+Z can
 /// put it back, which beats a dialog that is clicked through anyway.
 async function deleteReview(id) {
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   if (!state.file) {
     return;
   }
@@ -5055,7 +5063,7 @@ async function deleteReview(id) {
 /// Compare-and-swap one record: each patched field must still hold the value
 /// shown.
 async function patchReview(review, patch, message) {
-  if (!state.file) return false;
+  if (presentationActive() || !state.file) return false;
   const path = state.file.path;
   const generation = state.generation;
   const expected = Object.fromEntries(Object.keys(patch).map((key) => [key, Object.hasOwn(review, key) ? review[key] : null]));
@@ -5087,6 +5095,7 @@ function discardReviewDraft(id) {
 }
 
 async function saveDraftAfterConflict(id) {
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   const path = state.file?.path;
   const key = commentDraftKey(path, id);
   const pending = pendingComments.get(key);
@@ -5123,6 +5132,7 @@ async function saveDraftAfterConflict(id) {
 /// selection at once; otherwise it waits for the next selection (pick mode).
 /// The new text need not match the old quote: after an edit it rarely can.
 async function reattachReview(review) {
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   const kind = state.file?.kind;
   if (!state.file?.path || (kind !== 'pdf' && kind !== 'markdown')) return;
   if (state.reattachReviewId === review.id) {
@@ -5141,6 +5151,7 @@ async function reattachReview(review) {
 }
 
 async function pinReviewTo(review, picked) {
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   const path = state.file?.path;
   const generation = state.generation;
   const kind = state.file?.kind;
@@ -5151,7 +5162,7 @@ async function pinReviewTo(review, picked) {
   }
   try {
     const digest = kind === 'pdf' ? await pdfDocumentDigest() : state.markdownDigest;
-    if (state.generation !== generation || state.file?.path !== path) return;
+    if ((typeof presentationActive === 'function' && presentationActive()) || state.generation !== generation || state.file?.path !== path) return;
     const nextAnchor = reattachedReviewAnchor(review.anchor, picked.anchor, review.at, review.quote);
     if (digest) nextAnchor.documentRevision = digest;
     // The review takes the selected text as its quote, and its place: the
@@ -5168,6 +5179,7 @@ async function pinReviewTo(review, picked) {
 
 /// In pick mode, a finished selection completes the reattach.
 async function finishReattachPick() {
+  if (typeof presentationActive === 'function' && presentationActive()) return;
   const id = state.reattachReviewId;
   if (!id) return;
   const review = state.reviews.find((item) => item.id === id);
@@ -5929,7 +5941,7 @@ function renderedMarkdownSelection() {
 
 function markdownEditTarget() {
   // A slide is read, not edited: no selection in it is a source of a write.
-  if (presentation || state.file?.kind !== 'markdown' || state.markdownRaw || !directEditsEnabled() ||
+  if (presentationActive() || state.file?.kind !== 'markdown' || state.markdownRaw || !directEditsEnabled() ||
       typeof state.markdownSource !== 'string') {
     return null;
   }
@@ -6755,7 +6767,7 @@ function formatBytes(bytes) {
 
 /// Write `{stem}_reduced.pdf` beside the open PDF (original untouched).
 async function reduceOpenPdf() {
-  if (presentation) return;
+  if (presentationActive()) return;
   if (!state.file || state.file.kind !== 'pdf') {
     setStatus('Open a PDF first');
     return;
@@ -7516,7 +7528,7 @@ const palette = createPalette({
     { label: 'Print…', group: 'File', shortcut: 'Ctrl+P', icon: '#i-print', when: hasFile, run: printDocument },
     { label: 'Copy the full path', group: 'File', icon: '#i-copy-path', when: hasFile, run: () => copyFileText('path') },
     { label: 'Copy the file name', group: 'File', icon: '#i-copy-name', when: hasFile, run: () => copyFileText('name') },
-    { label: 'Reduce PDF size', group: 'File', icon: '#i-reduce', when: () => kind() === 'pdf' && !presentation, run: reduceOpenPdf },
+    { label: 'Reduce PDF size', group: 'File', icon: '#i-reduce', when: () => kind() === 'pdf' && !presentationActive(), run: reduceOpenPdf },
     { label: 'Move the file to the trash…', group: 'File', shortcut: 'Delete', when: () => hasFile() && !presentation, run: trashShownFile },
     { label: 'Undo', group: 'File', shortcut: 'Ctrl+Z', when: () => !presentation, run: requestUndo },
     { label: 'Check for updates', group: 'File', icon: '#i-update', run: () => checkForUpdates() },
@@ -7719,6 +7731,7 @@ async function startPresentation() {
   closeEditBox();
   closeNoteBox();
   presentationStarting = true;
+  cancelReattach({ quiet: true });
   try {
     const began = state.file.path;
     // The file shown can change while the start waits: then it leaves without presenting.
@@ -7762,6 +7775,7 @@ async function startPresentation() {
     await setFullscreen(true).catch(() => {});
   } finally {
     presentationStarting = false;
+    if (!presentation && pendingComments.size) void flushCommentSave();
   }
 }
 
@@ -7777,6 +7791,7 @@ async function stopPresentation() {
   const saved = presentation;
   if (!saved) return;
   presentation = null;
+  if (pendingComments.size) void flushCommentSave();
   const heal = pendingReviewHeal;
   pendingReviewHeal = null;
   heal?.();
