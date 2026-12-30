@@ -4,9 +4,9 @@
 
 ## 0.19.3
 
-- Editing a Markdown comment now updates the review inbox even if the file watcher has yet to report a change to the quoted text. Reviews stay open while the document is empty or still being written.
+- Fixed a review staying open when you edited its comment before the file watcher noticed a change to the quoted text. Reviews stay open while the document is empty or still being written.
 - Fixed races between starting a presentation with F5 and saving notes or changing reviews.
-- Updated Rust dependencies and kept support for aligned equations inside single dollar signs.
+- Fixed reported vulnerabilities in Rust dependencies.
 
 ## 0.19.2
 
