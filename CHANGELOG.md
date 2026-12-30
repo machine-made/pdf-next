@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.19.3
+
+- Fixed a review staying open when you edited its comment before the file watcher noticed a change to the quoted text. Reviews stay open while the document is empty or still being written.
+- Fixed races between starting a presentation with F5 and saving notes or changing reviews.
+- Fixed reported vulnerabilities in Rust dependencies.
+
 ## 0.19.2
 
 - Fixed the mouse wheel zooming the text on Linux and Windows when no key is held but the system reports Super (Meta) as held, as a shared-keyboard tool such as Deskflow can leave it. Ctrl+wheel zooms everywhere; ⌘+wheel zooms on macOS only.
