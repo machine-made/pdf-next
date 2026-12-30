@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.19.3
+
+- Editing a Markdown comment now updates the review inbox even if the file watcher has yet to report a change to the quoted text. Reviews stay open while the document is empty or still being written.
+- Fixed races between starting a presentation with F5 and saving notes or changing reviews.
+- Updated Rust dependencies and kept support for aligned equations inside single dollar signs.
+
 ## 0.19.2
 
 - Fixed the mouse wheel zooming the text on Linux and Windows when no key is held but the system reports Super (Meta) as held, as a shared-keyboard tool such as Deskflow can leave it. Ctrl+wheel zooms everywhere; ⌘+wheel zooms on macOS only.
