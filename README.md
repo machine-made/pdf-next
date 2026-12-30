@@ -865,7 +865,7 @@ file that records its source and checksum.
 | --- | --- | --- | --- |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | 0.13.5 | Parses Markdown: CommonMark plus tables, task lists, footnotes, strikethrough, smart punctuation and `$…$` math. | MIT |
 | [ammonia](https://github.com/rust-ammonia/ammonia) | 4.2.4 | Sanitizes the HTML before it reaches the page: no scripts, no event handlers. | MIT / Apache-2.0 |
-| [math-core](https://github.com/tmke8/math-core) | 0.9.1 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
+| [math-core](https://github.com/tmke8/math-core) | 0.9.0 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
 | New Computer Modern Math | in `vendor/math-core` | The equation font. | GUST Font License |
 | Latin Modern Roman | in `vendor/latin-modern` | The default Markdown text font, the TeX look. | GUST Font License |
 | [highlight.js](https://highlightjs.org) | 11.12.0 | Colours code blocks: Bash, C, C++, CMake, diff, Fortran, INI, JavaScript, JSON, Julia, LaTeX, Makefile, MATLAB, Python, Rust, shell, YAML. | BSD 3-Clause |

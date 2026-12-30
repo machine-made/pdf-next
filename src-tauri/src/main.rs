@@ -1090,99 +1090,7 @@ impl Default for MathBudget {
 /// a heading. A command it does not know is shown as red text and the rest of
 /// the equation still renders. No annotation, which would carry the TeX source
 /// through unescaped.
-struct MathConverter(math_core::LatexToMathML);
-
-impl MathConverter {
-    fn prepared_math(
-        &self,
-        tex: &str,
-        mode: math_core::MathDisplay,
-    ) -> (String, math_core::MathDisplay, bool) {
-        let canonical = tex
-            .replace(r"\begin {", r"\begin{")
-            .replace(r"\end {", r"\end{");
-        let normalized = normalize_embedded_display_math(&canonical);
-        if normalized == canonical || self.0.convert_with_local_state(&canonical, mode).is_ok() {
-            return (canonical, mode, false);
-        }
-        if mode == math_core::MathDisplay::Inline
-            && self
-                .0
-                .convert_with_local_state(&canonical, math_core::MathDisplay::Block)
-                .is_ok()
-        {
-            return (canonical, math_core::MathDisplay::Block, true);
-        }
-        (normalized, mode, false)
-    }
-
-    #[cfg(test)]
-    fn convert_with_local_state(
-        &self,
-        tex: &str,
-        mode: math_core::MathDisplay,
-    ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
-        let (source, selected_mode, inline_root) = self.prepared_math(tex, mode);
-        self.0
-            .convert_with_local_state(&source, selected_mode)
-            .map(|result| {
-                if inline_root {
-                    inline_math_root(result)
-                } else {
-                    result
-                }
-            })
-    }
-
-    fn convert_with_global_state(
-        &mut self,
-        tex: &str,
-        mode: math_core::MathDisplay,
-    ) -> Result<math_core::ConvertResult, Box<math_core::LatexError>> {
-        let (source, selected_mode, inline_root) = self.prepared_math(tex, mode);
-        self.0
-            .convert_with_global_state(&source, selected_mode)
-            .map(|result| {
-                if inline_root {
-                    inline_math_root(result)
-                } else {
-                    result
-                }
-            })
-    }
-}
-
-fn inline_math_root(mut result: math_core::ConvertResult) -> math_core::ConvertResult {
-    result.mathml = result.mathml.replacen(" display=\"block\"", "", 1);
-    result
-}
-
-/// math-core 0.9.1 requires display environments to fill a block equation.
-/// A display environment inside `$...$` keeps its block layout and numbering.
-/// When several environments share one expression, use their nested equivalents.
-fn normalize_embedded_display_math(tex: &str) -> String {
-    let mut normalized = tex.to_string();
-    for (outer, inner) in [
-        ("align", "aligned"),
-        ("align*", "aligned"),
-        ("gather", "gathered"),
-        ("gather*", "gathered"),
-        ("multline", "gathered"),
-        ("multline*", "gathered"),
-        ("equation", ""),
-        ("equation*", ""),
-    ] {
-        normalized = normalized
-            .replace(
-                &format!(r"\begin{{{outer}}}"),
-                &format!(r"\begin{{{inner}}}"),
-            )
-            .replace(&format!(r"\end{{{outer}}}"), &format!(r"\end{{{inner}}}"));
-    }
-    normalized.replace(r"\begin{}", "").replace(r"\end{}", "")
-}
-
-fn math_converter() -> MathConverter {
+fn math_converter() -> math_core::LatexToMathML {
     let config = math_core::MathCoreConfig {
         global_group: true,
         ignore_unknown_commands: true,
@@ -1191,9 +1099,7 @@ fn math_converter() -> MathConverter {
         id_prefix: "math:".into(),
         ..Default::default()
     };
-    MathConverter(
-        math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse"),
-    )
+    math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse")
 }
 
 fn math_source(tex: &str) -> String {
@@ -1378,7 +1284,7 @@ fn math_definition_is_bounded(tokens: &mut TexTokens, plain_def: bool) -> bool {
 /// fails, or whose markup would overrun the document's output budget, is
 /// shown as its escaped source.
 fn render_math(
-    converter: &mut MathConverter,
+    converter: &mut math_core::LatexToMathML,
     tex: &str,
     display: bool,
     budget: &mut MathBudget,
@@ -6881,6 +6787,24 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn display_environment_macros_survive_across_formulas() {
+        let definition = r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}x$";
+        for second in [
+            r"$\foo$",
+            r"$\foo \begin{align}c&=d\end{align}$",
+            r"$$\foo \begin{align}c&=d\end{align}$$",
+            r"$\begin{align}\foo\end{align}$",
+        ] {
+            let html = render_html(&format!("{definition}\n\n{second}"));
+            assert_eq!(html.matches("<math").count(), 2, "{second}: {html}");
+            assert!(
+                !html.contains("<code>") && !html.contains("<merror"),
+                "{second}: {html}"
+            );
+        }
+    }
+
     #[test]
     fn unused_display_environment_in_macro_keeps_inline_style() {
         let html = render_html(r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}\lim_{x\to0}x$");

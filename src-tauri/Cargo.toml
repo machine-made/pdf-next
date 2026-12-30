@@ -35,7 +35,7 @@ unicode-normalization = "0.1"
 open = "5"
 # TeX to MathML Core. Pinned: the allowlist in main.rs lists the tags and
 # attributes this version writes, and a test fails if an upgrade adds one.
-math-core = { version = "=0.9.1", default-features = false }
+math-core = { version = "=0.9.0", default-features = false }
 # Pure-Rust PDF shrink (no Ghostscript). Writes `{stem}_reduced.pdf`.
 picamatl = "0.4"
 # Use the same parser as picamatl to bound load-time stream decompression.
