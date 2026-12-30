@@ -6808,12 +6808,18 @@ mod tests {
     #[test]
     fn unused_display_environment_in_macro_keeps_inline_style() {
         let html = render_html(r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}\lim_{x\to0}x$");
+        let plain = render_html(r"$\lim_{x\to0}x$");
         assert!(html.contains("<math>"), "{html}");
         assert!(
             !html.contains("display=\"block\"") && !html.contains("width: 100%"),
             "{html}"
         );
-        println!("MAC616 unused_macro: {html}");
+        fn mathml(output: &str) -> &str {
+            let start = output.find("<math").expect("MathML starts");
+            let end = output.find("</math>").expect("MathML ends") + "</math>".len();
+            &output[start..end]
+        }
+        assert_eq!(mathml(&html), mathml(&plain));
     }
 
     #[test]
@@ -6822,7 +6828,6 @@ mod tests {
             render_html(r"$\newcommand{\foo}{z} x + \begin{align}a&=b\end{align}$ then $\foo$");
         assert!(html.contains("then <math><mi>z</mi></math>"), "{html}");
         assert!(!html.contains("<code>"), "{html}");
-        println!("MAC616 mixed_macro: {html}");
     }
 
     #[test]
@@ -6833,7 +6838,6 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("(1)") && !html.contains("<code>"), "{html}");
-        println!("MAC616 spaced_begin: {html}");
     }
 
     #[test]
