@@ -68,7 +68,7 @@ gio = "0.22"
 # The release binary is a GUI-subsystem executable, which has no console of its
 # own; attaching to the parent's is what lets `--help` and `opened …` print.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_System_Console",
     "Win32_Graphics_Printing",
     # SHFileOperationW, which sends a file to the Recycle Bin, and

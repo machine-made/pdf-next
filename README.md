@@ -857,7 +857,7 @@ file that records its source and checksum.
 | [open](https://github.com/Byron/open-rs) | 5.4.5 | Hands a checked web link to the default browser. | MIT |
 | percent-encoding | 2.3.2 | Encodes local paths for the document protocol. | MIT / Apache-2.0 |
 | [diff-match-patch-rs](https://github.com/AnubhabB/diff-match-patch-rs) | 0.5.1 | `reviews relocate`: finds a review quote whose words were edited, near its old line. | MIT / Apache-2.0 |
-| gio (Linux), objc2 (macOS), windows-sys (Windows) | 0.22 / 0.6 / 0.61 | Move to trash, the macOS drag pasteboard, the Windows console and print checks. | MIT (/ Apache-2.0) |
+| gio (Linux), objc2 (macOS), windows-sys (Windows) | 0.22 / 0.6 / 0.101 | Move to trash, the macOS drag pasteboard, the Windows console and print checks. | MIT (/ Apache-2.0) |
 
 **Markdown and TeX**
 

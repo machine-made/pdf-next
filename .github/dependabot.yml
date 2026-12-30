@@ -14,6 +14,9 @@ updates:
       # 0.44 until picamatl moves to a newer lopdf.
       - dependency-name: "lopdf"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # WebView2 uses windows 0.62; the direct crate must share its Interface trait.
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       cargo-src-tauri-updates:
         patterns:

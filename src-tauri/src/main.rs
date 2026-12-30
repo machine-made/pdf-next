@@ -6787,6 +6787,94 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn display_environment_macros_survive_across_formulas() {
+        let definition = r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}x$";
+        for second in [
+            r"$\foo$",
+            r"$\foo \begin{align}c&=d\end{align}$",
+            r"$$\foo \begin{align}c&=d\end{align}$$",
+            r"$\begin{align}\foo\end{align}$",
+        ] {
+            let html = render_html(&format!("{definition}\n\n{second}"));
+            assert_eq!(html.matches("<math").count(), 2, "{second}: {html}");
+            assert!(
+                !html.contains("<code>") && !html.contains("<merror"),
+                "{second}: {html}"
+            );
+        }
+    }
+
+    #[test]
+    fn unused_display_environment_in_macro_keeps_inline_style() {
+        let html = render_html(r"$\newcommand{\foo}{\begin{align}a&=b\end{align}}\lim_{x\to0}x$");
+        let plain = render_html(r"$\lim_{x\to0}x$");
+        assert!(html.contains("<math>"), "{html}");
+        assert!(
+            !html.contains("display=\"block\"") && !html.contains("width: 100%"),
+            "{html}"
+        );
+        fn mathml(output: &str) -> &str {
+            let start = output.find("<math").expect("MathML starts");
+            let end = output.find("</math>").expect("MathML ends") + "</math>".len();
+            &output[start..end]
+        }
+        assert_eq!(mathml(&html), mathml(&plain));
+    }
+
+    #[test]
+    fn failed_display_mode_probe_does_not_leak_macro_state() {
+        let html =
+            render_html(r"$\newcommand{\foo}{z} x + \begin{align}a&=b\end{align}$ then $\foo$");
+        assert!(html.contains("then <math><mi>z</mi></math>"), "{html}");
+        assert!(!html.contains("<code>"), "{html}");
+    }
+
+    #[test]
+    fn spaced_begin_align_renders_as_math() {
+        let html = render_html(r"$\begin {align} a &= b \end {align}$");
+        assert!(
+            html.contains("<math>") && html.contains("width: 100%"),
+            "{html}"
+        );
+        assert!(html.contains("(1)") && !html.contains("<code>"), "{html}");
+    }
+
+    #[test]
+    fn direct_windows_matches_webview2_com() {
+        let lock = include_str!("../Cargo.lock");
+        let package = |name: &str| {
+            lock.split("[[package]]")
+                .find(|section| {
+                    section
+                        .lines()
+                        .any(|line| line == format!("name = \"{name}\""))
+                })
+                .unwrap_or_else(|| panic!("missing {name} in Cargo.lock"))
+        };
+        let windows_dependency = |name: &str| {
+            let version = package(name)
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("\"windows"))
+                .and_then(|version| version.strip_suffix("\","))
+                .unwrap_or_else(|| panic!("missing windows dependency for {name}"));
+            if version.is_empty() {
+                package("windows")
+                    .lines()
+                    .find_map(|line| line.strip_prefix("version = \""))
+                    .and_then(|version| version.strip_suffix('"'))
+                    .expect("windows version in Cargo.lock")
+                    .to_string()
+            } else {
+                version.trim().to_string()
+            }
+        };
+        assert_eq!(
+            windows_dependency("pdf-next"),
+            windows_dependency("webview2-com"),
+            "the direct windows crate must share webview2-com's Interface trait"
+        );
+    }
 
     #[test]
     fn files_exist_reads_only_metadata_and_caps_the_list() {
