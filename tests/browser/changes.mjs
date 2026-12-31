@@ -93,6 +93,8 @@ const both = () => waitFor(() => {
 ok(await both(), 'Overlapping reviews highlight the original text, including a partial word');
 await page.click('#notes');
 const editor = await page.waitForSelector('#reviewList .review-comment');
+const firstSpan = await page.evaluateHandle(() =>
+  new WeakRef(document.querySelector('#viewer .page[data-page-number="1"] .textLayer span')));
 await editor.evaluate((field) => {
   field.focus();
   field.setSelectionRange(2, 5);
@@ -100,6 +102,9 @@ await editor.evaluate((field) => {
 });
 ok(await waitFor(() => document.querySelector('#viewer .page[data-page-number="5"] .textLayer span') &&
   !document.querySelector('#viewer .page[data-page-number="1"] .textLayer')), 'Scrolling evicts the first text layer');
+await page.requestGC();
+ok(await firstSpan.evaluate((ref) => !ref.deref()), 'An evicted page releases its text spans');
+await firstSpan.dispose();
 await page.evaluate(() => document.querySelector('#viewer .page[data-page-number="1"]').scrollIntoView());
 ok(await both(), 'Returning restores both exact highlights and one badge each');
 ok(await editor.evaluate((field) => field === document.activeElement && field.value === 'Please check' &&

@@ -93,7 +93,12 @@ try {
     }
   }
   for (const file of ['quickjs-eval.js', 'quickjs-eval.wasm']) rmSync(join(dir, 'wasm', file));
-  const viewer = once(viewerSource, 'const DEFAULT_CACHE_SIZE = 10;', 'const DEFAULT_CACHE_SIZE = 3;');
+  let viewer = once(viewerSource, 'const DEFAULT_CACHE_SIZE = 10;', 'const DEFAULT_CACHE_SIZE = 3;');
+  // The page keeps both managers after eviction. Clear their arrays on cancel,
+  // including partial renders, but keep them when zoom only hides the layer.
+  const cancel = '    this.highlighter?.disable();\n    this.accessibilityManager?.disable();';
+  viewer = once(viewer, cancel, cancel +
+    '\n    this.highlighter?.setTextMapping(null, null);\n    this.accessibilityManager?.setTextMapping(null);');
   write('web/pdf_viewer.mjs', once(viewer, '    const {\n      width,\n      height\n    } = viewport;\n    const area = this.#detailArea;',
     '    const width = this.pageView.div.clientWidth || viewport.width;\n    const height = this.pageView.div.clientHeight || viewport.height;\n    const area = this.#detailArea;'));
   const complete = 'A.renderTasks.delete(T);if(E){const{recordedBBoxes:t}=T;';
@@ -101,7 +106,7 @@ try {
   write('build/pdf.worker.min.mjs', worker(read('build/pdf.worker.min.mjs')));
   const note = ['Version: ' + version, 'Source: pdfjs-dist@' + version, 'Integrity: ' + integrity,
     'Update: node tools/update_pdfjs.mjs <verified npm tarball>',
-    'Patches: three-page cache, CSS-rounded detail dimensions, complete render bounds only, bounded software decoding (64 MiB per stream, 256 MiB cumulative allocations per page task), image filters last.',
+    'Patches: three-page cache, release text mappings on cancellation, CSS-rounded detail dimensions, complete render bounds only, bounded software decoding (64 MiB per stream, 256 MiB cumulative allocations per page task), image filters last.',
     'Omitted: PDF scripting runtime and unused viewer images.', ''].join('\n');
   const dest = 'src/vendor/pdfjs';
   renameSync(dest, join(temp, 'previous'));

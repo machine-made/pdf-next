@@ -884,7 +884,7 @@ when Wry uses the new bindings. The separate `windows-sys` calls can move indepe
 
 | Part | Version | What it does in pdf-next | Licence |
 | --- | --- | --- | --- |
-| [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 6.5.438 | Parses and renders PDFs in a worker, with find and the text layer for reviews. Patched (see `vendor/PDFJS_VERSION`): smaller page cache, sharper zoomed crops, bounded stream decoding. | Apache-2.0 |
+| [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 6.5.438 | Renders PDFs in a worker and provides text for Find and reviews. Local patches limit the page cache and stream decoding, release discarded text layers and sharpen zoomed crops. | Apache-2.0 |
 | [lopdf](https://github.com/J-F-Liu/lopdf) | 0.48 | Reads PDF structure on the Rust side, with limits on stream decompression. | MIT |
 | [picamatl](https://github.com/xcheljd/picamatl) | 0.4.12 | Reduce PDF: writes a smaller `{name}_reduced.pdf` in pure Rust, no Ghostscript. | MIT / Apache-2.0 |
 | SyncTeX | from your TeX install | When a `.synctex.gz` sits next to a PDF and the `synctex` program from your TeX distribution is on the PATH, a review can carry a hint of the `.tex` line. pdf-next ships no SyncTeX of its own; without it the hint is simply left out. | (TeX distribution) |

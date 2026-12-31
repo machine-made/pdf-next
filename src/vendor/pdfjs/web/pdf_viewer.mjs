@@ -6279,6 +6279,8 @@ class TextLayerBuilder {
     this.div.replaceChildren();
     this.highlighter?.disable();
     this.accessibilityManager?.disable();
+    this.highlighter?.setTextMapping(null, null);
+    this.accessibilityManager?.setTextMapping(null);
     TextLayerBuilder.#removeGlobalSelectionListener(this.div);
   }
   #bindMouse(end) {
