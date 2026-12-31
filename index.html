@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pdf-next by machine-made</title>
-<meta name="description" content="pdf-next shows the PDF your build writes, or the Markdown you are editing, and redraws it every time the file changes: same page, same zoom, same spot.">
+<meta name="description" content="Read PDFs and Markdown side by side, leave comments on exact passages and see changes as you rebuild. A free, offline desktop app for Windows, macOS and Linux.">
 <meta property="og:title" content="pdf-next by machine-made">
-<meta property="og:description" content="You write in one window. This is the other one: a PDF and Markdown viewer that redraws every time the file changes.">
+<meta property="og:description" content="Keep your place as you rebuild, jump between pages without losing your draft and review PDFs alongside Markdown.">
 <meta property="og:image" content="https://machine-made.github.io/pdf-next/shots/social.png">
 <link rel="icon" href="icon.png">
 <style>
-  @font-face { font-family: "mm Sans"; src: url("fonts/MachineMadeSans-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "mm Sans"; src: url("fonts/MachineMadeSans-Variable.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
   @font-face { font-family: "mm Weft"; src: url("fonts/MachineMadeWeft-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
   :root {
@@ -36,6 +36,10 @@
   header.top .brand span { color: var(--dim); font-weight: 400; }
   header.top nav a { color: var(--dim); text-decoration: none; margin-left: 1.25rem; }
   header.top nav a:hover { color: var(--fg); }
+  @media (max-width: 30rem) {
+    header.top { flex-direction: column; align-items: start; gap: .5rem; }
+    header.top nav a:first-child { margin-left: 0; }
+  }
 
   .hero { padding: 4.5rem 0 2.5rem; }
   .hero h1 { font-family: var(--display); font-size: clamp(2.6rem, 7vw, 4.6rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 700; margin: 0 0 1.25rem; }
@@ -67,7 +71,7 @@
   pre { background: var(--code); padding: 1rem 1.1rem; border-radius: 8px; overflow-x: auto; line-height: 1.5; margin: .5rem 0 1rem; }
   pre code { font-size: .84rem; }
 
-  .install { display: grid; gap: 2rem; }
+  .install { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
   .install h3 { margin-top: .5rem; }
   .install p { margin: 0 0 .5rem; color: var(--dim); }
   details { margin: .25rem 0 1rem; }
@@ -86,11 +90,11 @@
 
   <div class="hero">
     <h1>You write in one window.<br>This is the other one.</h1>
-    <p class="lead">pdf-next shows the PDF your build writes, or the Markdown you are editing, and redraws it every time the file changes: same page, same zoom, same spot. No ribbon, no account, nothing to download after you install it.</p>
+    <p class="lead">Watch your PDF update as you write. Read it beside your Markdown notes, mark a sentence and keep your place through every rebuild. Everything runs on your computer.</p>
     <div class="cta">
       <a class="button" href="#install">Install</a>
       <a class="button ghost" href="https://github.com/machine-made/pdf-next/releases/latest">Download</a>
-      <span class="version">Version 0.19.3 · Plain · Windows, macOS, Linux · free and open source</span>
+      <span class="version">Version 0.20.0 · Reading · Windows, macOS, Linux · free and open source</span>
     </div>
     <figure class="shot">
       <img src="shots/paper.webp" width="1600" height="1000" alt="pdf-next showing a compiled LaTeX paper about vortex shedding, with two review marks on the page.">
@@ -104,7 +108,7 @@
       <div><h3>Never a broken page</h3><p>A build takes a moment to write a PDF. pdf-next waits until the file is whole, and your build can overwrite it at any time.</p></div>
       <div><h3>Nothing in the way</h3><p>The window opens at the size of the page. A handful of controls, and once you start reading even they fade until you reach for them. F5 presents, one page at a time.</p></div>
       <div><h3>Yours, offline</h3><p>No account, no cloud, no plugins. Fonts, maths and rendering come in the installer, and your notes are a plain file next to your document.</p></div>
-      <div><h3>Fast, and checked</h3><p>Start-up and reload times are tested on Windows, macOS and Linux before every release. Memory is measured, not guessed.</p></div>
+      <div><h3>Faster page jumps</h3><p>In a Chromium test with 400 pages and 120 comments, median jump time fell from 126 ms in 0.19.3 to 55 ms in 0.20.0. <a href="https://github.com/machine-made/pdf-next/blob/main/README.md#reading-and-review">How we measured it</a>.</p></div>
       <div><h3>Keys or mouse</h3><p><kbd>Ctrl</kbd> <kbd>K</kbd> finds any command. The scroll wheel works on every menu.</p></div>
     </div>
   </section>
@@ -125,7 +129,7 @@
       <div>
         <h3>Markdown, typeset</h3>
         <p>A <code>.md</code> opens as a reading column in Latin Modern, with equations, coloured code, figures with captions and pages if you want them. Changed paragraphs light up briefly after a save.</p>
-        <p>Fonts include nine serifs and seven sans faces for long reading, the machine-made faces and GitHub's Monaspace, all shipped with the app.</p>
+        <p>Preview Warp or STIX Two Text for prose and Intel One Mono for code in Settings. Compare italics and check how easily you can tell <code>0</code> from <code>O</code> before you choose.</p>
       </div>
       <figure class="shot"><img src="shots/markdown.webp" width="1600" height="1000" alt="Markdown notes with an equation, a list and a code block."></figure>
     </div>
@@ -134,6 +138,7 @@
       <div>
         <h3>Panes, like a terminal</h3>
         <p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> splits right, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>E</kbd> splits down. Drag tabs between panes; every pane follows its own file.</p>
+        <p>Open a paper beside its references. Both PDFs can load independently, and the emphasized tab shows which pane has the keyboard.</p>
       </div>
       <figure class="shot"><img src="shots/panes.webp" width="1600" height="1000" alt="Two panes: Markdown notes on the left, the compiled LaTeX paper on the right."></figure>
     </div>
@@ -141,7 +146,8 @@
     <div class="feature">
       <div>
         <h3>Notes for the next draft</h3>
-        <p>Select a passage and say what it needs: shorter, clearer, checked, or why. Whoever edits the source works through the list. Each note is saved in a <code>.pdf-next</code> folder beside the document, with the open ones listed in <code>&lt;name&gt;_review.txt</code>. It stays on its text while the file changes, closes itself in Markdown when that text is edited or removed (a note whose words stay is closed by whoever did the work), and shows word by word what changed once it is done.</p>
+        <p>Start a comment on a figure, jump to the appendix to check a number and come back. Your draft and selection stay in place. Find and review highlights can share the same words.</p>
+        <p>Notes live in a <code>.pdf-next</code> folder beside the document. Open requests appear in <code>&lt;name&gt;_review.txt</code>. When you change a marked passage in Markdown, the review shows exactly which words changed.</p>
       </div>
       <figure class="shot"><img src="shots/review.webp" width="1600" height="1000" alt="The Review panel listing marks on the paper."></figure>
     </div>
