@@ -6284,7 +6284,6 @@ ui.aboutSource.addEventListener('click', () => {
   void invoke('open_link', { url: 'https://github.com/machine-made/pdf-next' }).catch(() => {});
 });
 
-/// Returns openFile's promise, so the palette can report a failed reload.
 async function reloadFile() {
   if (!state.file) return;
   setStatus('');
