@@ -298,3 +298,18 @@ Priority: optional
 Description: Tiny PDF, image and markdown viewer with one-second live reload
  pdf-next opens PDFs, images and markdown, follows your system dark mode, searches text, and reloads within a second of the file changing on disk — built for the LaTeX, Typst and markdown compile loop.
 
+Package: pdf-next
+Version: 0.20.0
+Architecture: amd64
+Maintainer: machine-made
+Installed-Size: 21330
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libwebkit2gtk-4.1-0, libgtk-3-0
+Filename: pool/main/p/pdf-next/pdf-next_0.20.0_amd64.deb
+Size: 15101696
+MD5sum: 0cc805803f6d242a48fa49ee757935b6
+SHA1: 86a36bed3b155e48eb642236d0027ab29aab1d6e
+SHA256: 0a6e0f208bbdf98e80a15e1970d5a5af9a49f3ce25c133026d90bc94ccf77527
+Priority: optional
+Description: Tiny PDF, image and markdown viewer with one-second live reload
+ pdf-next opens PDFs, images and markdown, follows your system dark mode, searches text, and reloads within a second of the file changing on disk — built for the LaTeX, Typst and markdown compile loop.
+
