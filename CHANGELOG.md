@@ -15,11 +15,12 @@
 - Added live font samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il`.
 - Changed Weft, Sans, Heddle and Warp to the final **machine-made Type 0.5.0** fonts and refreshed 16 other families.
 - Improved Markdown startup by loading syntax highlighting only for code with a language tag and starting the PDF worker only when you open a PDF.
-- Fixed TeX comments before or after an equation hiding its number and breaking references to it.
+- Fixed missing equation numbers and broken references when a TeX macro definition precedes an equation or comments surround it.
+- Fixed inline fractions pulling neighboring terms into the numerator or denominator.
 - Fixed equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
 - Fixed mismatched equation and matrix boundaries silently turning into a different formula.
 - Added a brief check mark after a manual reload while keeping automatic refreshes quiet.
-- Fixed an old PDF rendering error staying on screen after a successful reload.
+- Fixed old PDF rendering and Markdown caret errors staying on screen after a successful reload.
 - Changed the renderer to **PDF.js 6.5.438** with sharper crops at high zoom and limits on memory used to decode large images.
 - Improved PDF size reduction by checking how large compressed data will get before running the optimizer.
 - Changed Windows setup to check whether the exact copy of pdf-next being updated or removed is running.

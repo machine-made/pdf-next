@@ -5751,7 +5751,7 @@ function restoreMarkdownCaret() {
   if (!place) {
     state.caret = null;
     state.caretLost = true;
-    setStatus('The caret could not be placed after the edit: click in the text to continue', { error: true });
+    setStatus('The caret could not be placed after the edit: click in the text to continue', { error: true, fileStatus: true });
     return;
   }
   const node = nodes[place.index];

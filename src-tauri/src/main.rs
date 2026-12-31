@@ -1102,7 +1102,7 @@ fn math_converter() -> math_core::LatexToMathML {
     math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse")
 }
 
-/// math-core 0.9.1 only accepts a display environment as the entire block.
+/// math-core 0.9.1 accepts a display environment after any leading definitions.
 /// Decide before conversion, so probes never change macros or equation numbers.
 /// A definition must store a nestable body even if it first expands pages later.
 fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::MathDisplay) {
@@ -1111,12 +1111,39 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
     let mut tokens = TexTokens { rest: tex };
     let mut result = String::new();
     let mut copied = 0;
+    let first = math_expression_start(tex);
     let mut outer = None;
-    let mut environments = Vec::new();
+    // Delimiters must close in order, even across separate macro bodies.
+    #[derive(PartialEq)]
+    enum Group<'a> {
+        Brace,
+        Explicit,
+        Environment(&'a str),
+    }
+    let mut groups = Vec::new();
     let blank = |rest: &str| TexTokens { rest }.next_solid().is_none();
     while let Some(token) = tokens.next() {
-        let TexToken::Command(cmd @ ("begin" | "end")) = token else {
-            continue;
+        let cmd = match token {
+            TexToken::Char('{') => {
+                groups.push(Group::Brace);
+                continue;
+            }
+            TexToken::Command("begingroup") => {
+                groups.push(Group::Explicit);
+                continue;
+            }
+            TexToken::Char('}') | TexToken::Command("endgroup") => {
+                let group = match token {
+                    TexToken::Char(_) => Group::Brace,
+                    TexToken::Command(_) => Group::Explicit,
+                };
+                if groups.pop() != Some(group) {
+                    return (tex.to_owned(), mode);
+                }
+                continue;
+            }
+            TexToken::Command(cmd @ ("begin" | "end")) => cmd,
+            _ => continue,
         };
         let start = tex.len() - tokens.rest.len() - cmd.len() - 1;
         let Some(after) = tokens.rest.trim_start().strip_prefix('{') else {
@@ -1125,11 +1152,9 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         let Some((name, tail)) = after.split_once('}') else {
             continue;
         };
-        // Check every pair, including environments we leave alone. Removing
-        // an equation boundary must not hide a mismatched matrix boundary.
         if cmd == "begin" {
-            environments.push(name);
-        } else if environments.pop() != Some(name) {
+            groups.push(Group::Environment(name));
+        } else if groups.pop() != Some(Group::Environment(name)) {
             return (tex.to_owned(), mode);
         }
         let nested = match name.strip_suffix('*').unwrap_or(name) {
@@ -1139,7 +1164,7 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
             _ => continue,
         };
         let end = tex.len() - tail.len();
-        if copied == 0 && cmd == "begin" && blank(&tex[..start]) {
+        if cmd == "begin" && first == Some(start) {
             // Two consecutive environments with the same name must not be
             // mistaken for a single block. Count only real command tokens.
             let mut probe = tokens.clone();
@@ -1165,13 +1190,13 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         } else if !nested.is_empty() {
             result.push_str(&format!(r"\{cmd}{{{nested}}}"));
         } else {
-            // A removed equation boundary can separate a control word from a letter.
-            result.push(' ');
+            // Keep infix commands such as \over scoped to the original equation.
+            result.push(if cmd == "begin" { '{' } else { '}' });
         }
         tokens.rest = tail;
         copied = end;
     }
-    if !environments.is_empty() {
+    if !groups.is_empty() {
         return (tex.to_owned(), mode);
     }
     result.push_str(&tex[copied..]);
@@ -1470,34 +1495,26 @@ fn prepare_display_math(tex: &str) -> Result<(String, Option<ExplicitTag>), ()> 
         let cleaned = tex.replace(r"\notag", "").replace(r"\nonumber", "");
         return Ok((cleaned, None));
     }
-    if !has_suppress && !has_outer_env && !is_macro_only_math(tex) {
+    if !has_suppress && !has_outer_env && math_expression_start(tex).is_some() {
         return Ok((format!(r"\begin{{equation}}{tex}\end{{equation}}"), None));
     }
     Ok((tex.to_string(), None))
 }
 
-/// True when a display block only defines macros (`\newcommand`, `\def`, etc.)
-/// and has no expression to number.
-fn is_macro_only_math(tex: &str) -> bool {
-    let trimmed = tex.trim();
-    if trimmed.is_empty() {
-        return true;
-    }
-    let mut tokens = TexTokens { rest: trimmed };
-    let mut saw_definer = false;
+/// First visible token after comments, whitespace and complete macro definitions.
+fn math_expression_start(tex: &str) -> Option<usize> {
+    let mut tokens = TexTokens { rest: tex };
     while let Some(token) = tokens.next_solid() {
-        let TexToken::Command(name) = token else {
-            return false;
-        };
-        if !is_math_definer(name) {
-            return false;
+        let end = tex.len() - tokens.rest.len();
+        match token {
+            TexToken::Command(name)
+                if MATH_DEFINERS.contains(&name)
+                    && math_definition_is_bounded(&mut tokens, name == "def") => {}
+            TexToken::Command(name) => return Some(end - name.len() - 1),
+            TexToken::Char(c) => return Some(end - c.len_utf8()),
         }
-        if !math_definition_is_bounded(&mut tokens, name == "def") {
-            return false;
-        }
-        saw_definer = true;
     }
-    saw_definer
+    None
 }
 
 fn extract_braced_command(tex: &str, prefix: &str) -> Result<Option<(usize, usize, String)>, ()> {
@@ -8239,6 +8256,48 @@ mod tests {
         assert_eq!(budget.output, super::MATH_OUTPUT_BUDGET);
         let html = render_html(r"$$\newcommand{\vect}[1]{\mathbf{#1}} \vect{u} + \vect{v}$$");
         assert!(html.contains("<math"), "{html}");
+    }
+
+    #[test]
+    fn equation_boundaries_cannot_join_separate_macro_bodies() {
+        use math_core::MathDisplay::Inline;
+        for tex in [
+            r"\newcommand{\beq}{\begin{equation*}}\newcommand{\eeq}{\end{equation*}}\beq x\eeq",
+            r"\newcommand{\beq}{\begin{equation*}\begingroup}\newcommand{\eeq}{\endgroup\end{equation*}}\beq x\eeq",
+        ] {
+            assert_eq!(super::math_layout(tex, Inline).0, tex);
+            let html = render_html(&format!("${tex}$"));
+            assert!(html.contains(&super::math_source(tex)), "{html}");
+        }
+    }
+
+    #[test]
+    fn nested_equations_keep_fraction_scope() {
+        let expected = render_html(r"$x+{a\over b}+y$");
+        assert!(expected.contains("<mfrac"), "{expected}");
+        for tex in [
+            r"$x+\begin{equation*}a\over b\end{equation*}+y$",
+            r"$x+\begin{equation}a\over b\end{equation}+y$",
+        ] {
+            assert_eq!(render_html(tex), expected, "{tex}");
+        }
+    }
+
+    #[test]
+    fn definitions_before_equations_preserve_numbers_and_links() {
+        for definition in [
+            r"\newcommand{\foo}{x}",
+            r"\def\foo{x}",
+            r"\newcommand{\foo}{\begin{equation*}x\end{equation*}}",
+        ] {
+            let html = render_html(&format!(
+                "$${definition}\\begin{{equation}}\\foo\\label{{eq:x}}\\end{{equation}}$$\n\nsee $\\eqref{{eq:x}}$"
+            ));
+            assert!(html.contains("<mi>x</mi>"), "{html}");
+            assert!(html.contains("id=\"md-math:eq:x\""), "{html}");
+            assert!(html.contains("href=\"#md-math:eq:x\""), "{html}");
+            assert!(html.contains("(1)</a>"), "{html}");
+        }
     }
 
     #[test]

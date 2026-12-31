@@ -28,8 +28,8 @@ fell 57%, from 126 ms to 55 ms**. The review list stays in place while pdf-next
 draws the marks on each new page. Two PDFs in split view can load independently.
 
 Markdown opens with less work up front. Try Warp or STIX Two Text for prose and
-Intel One Mono for code, with live samples in Settings. The new equation renderer
-keeps labels and references linked even when TeX comments surround a formula.
+Intel One Mono for code, with live samples in Settings. Equations keep their
+numbers and links when you define a macro first or add a TeX comment.
 
 <details>
 <summary>How we measured page jumps and memory</summary>
