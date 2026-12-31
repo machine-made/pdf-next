@@ -226,9 +226,10 @@ async function main() {
       try {
         // The window fits itself to the page, a split and the Review panel,
         // so it is sized again once they are open.
+        const target = 'innerWidth === 1440 && innerHeight === 900';
         const size = async () => {
           await call('POST', `/session/${sid}/window/rect`, { width: 1440, height: 900 });
-          await until('innerWidth === 1440 && innerHeight === 900', 'a 1440x900 window', 5_000).catch(() => {});
+          await until(target, 'a 1440x900 window', 5_000).catch(() => {});
         };
         // As on an offline machine, so a build older than the latest release
         // shows no update notice; the check runs 3 s after launch. Focus mode
@@ -244,8 +245,12 @@ async function main() {
         await settle();
         for (const key of shot.keys ?? []) await chord(key);
         if (shot.after) await until(shot.after, 'the view to open');
-        await size();
+        // The Review panel appears before its native resize has finished.
         await settle();
+        if (!await run(`return ${target}`)) {
+          await size();
+          await settle();
+        }
         const png = Buffer.from(await call('GET', `/session/${sid}/screenshot`), 'base64');
         writeFileSync(join(out, `${name}.png`), png);
         const info = await run(`const box = (el) => { if (!el || el.hidden) return null; const r = el.getBoundingClientRect();

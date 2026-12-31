@@ -3245,8 +3245,8 @@ if (releaseTag) {
     'Esc must close the composer before any other key handling, even from a menu.');
   assert.match(app, /ui\.noteCancel\.addEventListener\('click', \(\) => closeNoteBox\(\)\)/);
   assert.match(app, /ui\.noteClose\.addEventListener\('click', \(\) => closeNoteBox\(\)\)/);
-  assert.match(app, /!ui\.noteBox\.hidden && !ui\.noteText\.value\.trim\(\)\) \{\n\s*closeNoteBox\(\);/,
-    'A click outside closes only an empty composer.');
+  assert.match(app, /!ui\.noteBox\.hidden && ui\.noteAction\.value === 'improve' && !state\.pendingRequests\.length && !ui\.noteText\.value\.trim\(\)\) \{\n\s*closeNoteBox\(\);/,
+    'A click outside closes only an empty Improve card without any request buttons selected.');
   assert.match(page, /id="noteClose"[^>]*aria-label="Close without saving"/);
   assert.match(page, /<button id="noteCancel" type="button">Cancel<\/button>/);
 }

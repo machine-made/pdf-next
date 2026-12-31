@@ -1,7 +1,7 @@
 // PDF viewing: page navigation, zoom presets and the wheel, page view, find.
 import { start } from './harness.mjs';
 
-const { page, ok, openMenu, finish } = await start({ initial: '/d/three-pages.pdf' });
+const { page, ok, openMenu, selectText, finish } = await start({ initial: '/d/three-pages.pdf' });
 await page.waitForSelector('#viewer .page canvas', { timeout: 10_000 });
 await page.waitForTimeout(300);
 const pageNo = () => page.$eval('#page', (i) => Number(i.value));
@@ -12,9 +12,19 @@ const settle = (ms = 250) => page.waitForTimeout(ms);
 ok(await page.evaluate(() => document.body.classList.contains('kind-pdf')), 'The window is in PDF mode');
 ok(await page.textContent('#pages') === '/ 3', 'Three pages are counted');
 ok(await pageNo() === 1 && await page.$eval('#prev', (b) => b.disabled), 'Page 1 first, Previous disabled');
+await page.waitForSelector('#viewer .page .textLayer span');
+await selectText('#viewer .page .textLayer', 'page');
+await page.keyboard.press('Control+Shift+N');
+const why = page.locator('#noteRequests [data-request="ask:why"]');
+await why.click();
+await page.click('#page');
 await page.click('#next');
 await settle();
 ok(await pageNo() === 2, 'Next goes to page 2');
+ok(await why.isVisible() && await why.getAttribute('aria-pressed') === 'true',
+  'A button-only request stays open when clicking the page field and moving to another page');
+await page.keyboard.press('Escape');
+ok(await page.isHidden('#noteBox'), 'Escape still dismisses the pending request');
 await page.click('#viewerContainer', { position: { x: 5, y: 5 } });
 await page.keyboard.press('n');
 await settle();
