@@ -2036,6 +2036,14 @@ assert.equal(
   'windows/installer.nsi',
   'The Windows NSIS bundle must use the patched installer template.',
 );
+assert.ok(nsisTemplate.includes('!include "Win\\RestartManager.nsh"'),
+  'Tauri 2.13 requires the Windows Restart Manager macros.');
+const runningChecks = nsisTemplate.match(/^ *!insertmacro CheckIfAppIsRunning .+$/gm) ?? [];
+assert.equal(runningChecks.length, 2, 'Setup and removal both check for a running copy.');
+for (const check of runningChecks) {
+  assert.equal(check.trim(), '!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
+    'Restart Manager needs the full path of the installed executable.');
+}
 assert.match(
   nsisTemplate,
   /Function ResolvePreviousInstallDir/,

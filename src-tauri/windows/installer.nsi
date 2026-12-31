@@ -1,6 +1,7 @@
 Unicode true
-; pdf-next copy of tauri-bundler's installer.nsi from @tauri-apps/cli-v2.11.4.
-; Re-copy when the CLI is upgraded. Edits on top of that template:
+; Based on @tauri-apps/cli-v2.11.4, using the 2.13.1 utils.nsh compatibility
+; include. Restart Manager needs the full executable path on install and removal.
+; Compare with the bundled template on CLI upgrades. Local changes:
 ; - ResolvePreviousInstallDir: 0.9.0 stored the path under Software\frantz,
 ;   and 0.9.1 to 0.15.1 under Software\Ricardo Frantz (the publisher is
 ;   machine-made from 0.15.2); the install removes that older key.
@@ -33,13 +34,14 @@ ManifestDPIAwareness PerMonitorV2
 !include FileFunc.nsh
 !include x64.nsh
 !include WordFunc.nsh
-!include "utils.nsh"
 !include "FileAssociation.nsh"
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
+!include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
 ${StrCase}
 ${StrLoc}
+!include "utils.nsh"
 
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
@@ -682,7 +684,7 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -829,7 +831,7 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable
