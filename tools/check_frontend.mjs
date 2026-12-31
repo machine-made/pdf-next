@@ -218,7 +218,8 @@ assert.match(releaseWorkflow, /\n {2}pacman:\n {4}needs: \[publish, apt\]\n[^\n]
 // Exercise the shipped renderer, including cancellation before the first draw.
 // An incomplete bounds cache must never suppress a later valid drawing operation.
 {
-  const prelude = `Map.prototype.getOrInsertComputed = function(key, create) {
+  // Node 22 and 24 lack both methods. PDF.js uses a WeakMap for canvas paths.
+  const prelude = `for (const collection of [Map, WeakMap]) collection.prototype.getOrInsertComputed ??= function(key, create) {
     if (!this.has(key)) this.set(key, create(key));
     return this.get(key);
   }; class Iterator {}`;
