@@ -1410,6 +1410,20 @@ for (const pauseAt of ['save', 'close']) {
   assert.equal(await pdfReviewIndex(retry), null);
   retry.getPage = pdf.getPage;
   assert.equal((await pdfReviewIndex(retry))({ quote: 'one words' }).page, 1);
+
+  const visited = [];
+  const long = { numPages: 400, getPage(page) {
+    visited.push(page);
+    return { getTextContent() {
+      if (page === 399 && visited.length === 399) throw new Error('temporary read error');
+      return { items: [{ str: 'page ' + page }] };
+    } };
+  } };
+  assert.equal(await pdfReviewIndex(long), null);
+  const [recovered, shared] = await Promise.all([pdfReviewIndex(long), pdfReviewIndex(long)]);
+  assert.equal(recovered({ quote: 'page 398' }).page, 398);
+  assert.equal(shared({ quote: 'page 400' }).page, 400);
+  assert.deepEqual(visited.slice(399), [399, 400], 'Concurrent retries resume at the failed page.');
 }
 
 // Removing the last review clears old marks without reading the entire PDF.
@@ -1523,6 +1537,7 @@ for (const release of ['0.9.0', '0.9.1']) {
   assert.equal(statuses[0].message, 'Could not render PDF: PDF decoded stream byte limit exceeded');
   assert.equal(statuses[0].options.error, true);
   assert.equal(statuses[0].options.sticky, true);
+  assert.equal(statuses[0].options.fileStatus, true, 'A successful file reload clears a previous PDF render error.');
 }
 assert.match(
   app,

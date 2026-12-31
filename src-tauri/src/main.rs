@@ -1113,6 +1113,7 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
     let mut copied = 0;
     let mut outer = None;
     let mut environments = Vec::new();
+    let blank = |rest: &str| TexTokens { rest }.next_solid().is_none();
     while let Some(token) = tokens.next() {
         let TexToken::Command(cmd @ ("begin" | "end")) = token else {
             continue;
@@ -1138,7 +1139,7 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
             _ => continue,
         };
         let end = tex.len() - tail.len();
-        if start == 0 && cmd == "begin" {
+        if copied == 0 && cmd == "begin" && blank(&tex[..start]) {
             // Two consecutive environments with the same name must not be
             // mistaken for a single block. Count only real command tokens.
             let mut probe = tokens.clone();
@@ -1150,8 +1151,8 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
                         .and_then(|v| v.strip_prefix(name))
                         .and_then(|v| v.strip_prefix('}'))
                     {
-                        if rest.is_empty() {
-                            outer = Some(name);
+                        if blank(rest) {
+                            outer = Some((start, tex.len() - rest.len()));
                         }
                         break;
                     }
@@ -1159,7 +1160,7 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
             }
         }
         result.push_str(&tex[copied..start]);
-        if outer == Some(name) && (start == 0 || end == tex.len()) {
+        if outer.is_some_and(|(first, last)| start == first || end == last) {
             result.push_str(&format!(r"\{cmd}{{{name}}}"));
         } else if !nested.is_empty() {
             result.push_str(&format!(r"\{cmd}{{{nested}}}"));
@@ -8238,6 +8239,22 @@ mod tests {
         assert_eq!(budget.output, super::MATH_OUTPUT_BUDGET);
         let html = render_html(r"$$\newcommand{\vect}[1]{\mathbf{#1}} \vect{u} + \vect{v}$$");
         assert!(html.contains("<math"), "{html}");
+    }
+
+    #[test]
+    fn comments_around_equations_preserve_the_number_and_link() {
+        for (before, after) in [
+            ("% before\n", ""),
+            ("", "% after"),
+            ("% before\n", " % after\n% last"),
+        ] {
+            let html = render_html(&format!(
+                "$${before}\\begin{{equation}}x\\label{{eq:x}}\\end{{equation}}{after}$$\n\nsee $\\eqref{{eq:x}}$"
+            ));
+            assert!(html.contains("id=\"md-math:eq:x\""), "{html}");
+            assert!(html.contains("href=\"#md-math:eq:x\""), "{html}");
+            assert!(html.contains("<mtext>(1)</mtext>"), "{html}");
+        }
     }
 
     #[test]

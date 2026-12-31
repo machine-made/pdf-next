@@ -39,8 +39,10 @@ for (const [width, height] of [[320, 240], [640, 480], [880, 520]]) {
   await page.fill('#noteText', 'Keep this comment');
   await page.locator('.request-chip').last().click();
   const fits = await page.evaluate(() => ['noteText', 'noteCancel', 'noteSave'].every((id) => {
-    const r = document.getElementById(id).getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+    const control = document.getElementById(id);
+    const r = control.getBoundingClientRect();
+    return control.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
   }));
   ok(fits && await page.inputValue('#noteText') === 'Keep this comment', `${width}×${height}: requests scroll without losing the comment or buttons`);
   if (width === 640) await shot('review-small');

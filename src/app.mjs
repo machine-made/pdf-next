@@ -382,7 +382,7 @@ eventBus.on('pagerendered', (event) => recolorRendered(event, PAGE_COLORS[state.
 eventBus.on('pagerender', holdUntilRecolored);
 eventBus.on('pagerendered', ({ error }) => {
   if (error) {
-    setStatus(`Could not render PDF: ${error.message || error}`, { error: true, sticky: true });
+    setStatus(`Could not render PDF: ${error.message || error}`, { error: true, sticky: true, fileStatus: true });
   }
 });
 

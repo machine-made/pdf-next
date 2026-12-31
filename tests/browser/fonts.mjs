@@ -166,5 +166,6 @@ const offsets = await page.evaluate(async () => {
   }
   return positions;
 });
+// Scroll offsets round to CSS pixels while line boxes can have fractional coordinates.
 ok(offsets.every((top) => Math.abs(top - offsets[0]) <= 1), 'The same paragraph stays in place across font changes (' + offsets.join(', ') + ')');
 await finish();

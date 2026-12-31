@@ -234,17 +234,18 @@ function changedSpan(list, want, anchor) {
 const pdfIndices = new WeakMap();
 
 export async function pdfReviewIndex(pdf) {
-  if (!pdfIndices.has(pdf)) {
-    pdfIndices.set(
-      pdf,
-      buildPdfIndex(pdf).catch(() => {
-        pdfIndices.delete(pdf);
-        return null;
-      }),
-    );
+  let index = pdfIndices.get(pdf);
+  if (!index) {
+    index = { texts: [], matches: new WeakMap() };
+    pdfIndices.set(pdf, index);
   }
-  const index = await pdfIndices.get(pdf);
-  if (!index) return null;
+  // Share in-flight reads. If one page fails, keep the prefix but never
+  // resolve a quote against a partial document, where it might look unique.
+  index.ready ??= readPdfPages(pdf, index.texts).catch(() => {
+    index.ready = null;
+    return false;
+  });
+  if (!(await index.ready)) return null;
   const { texts, matches } = index;
   const pages = texts.map((text, i) => ({ page: i + 1, text, source: null }));
   return (review) => {
@@ -253,14 +254,13 @@ export async function pdfReviewIndex(pdf) {
   };
 }
 
-async function buildPdfIndex(pdf) {
-  const texts = [];
-  for (let page = 1; page <= pdf.numPages; page += 1) {
-    if (pdf.loadingTask?.destroyed) return null;
+async function readPdfPages(pdf, texts) {
+  for (let page = texts.length + 1; page <= pdf.numPages; page += 1) {
+    if (pdf.loadingTask?.destroyed) return false;
     const content = await (await pdf.getPage(page)).getTextContent();
     texts.push(normalizeReviewText(content.items.map((item) => item.str || '').join(' ')));
   }
-  return { texts, matches: new WeakMap() };
+  return true;
 }
 
 /// Locate a quote by exact text and captured context.
