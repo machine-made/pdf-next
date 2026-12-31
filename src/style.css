@@ -1230,7 +1230,6 @@ body.mode-invert #linkPreview canvas {
    PDF.js forces every textLayer span to position:absolute, so a nested
    span's background covered the whole sentence. Markdown uses mark.review. */
 .review-block,
-.textLayer span.review,
 .textLayer review-q,
 mark.review {
   background-color: var(--review-fill);
@@ -1300,11 +1299,6 @@ mark.review[data-review-action='delete'] {
 .page > .review-no {
   position: absolute;
   z-index: 2;
-}
-
-.page.review-page {
-  outline: 2px solid var(--review-line);
-  outline-offset: 2px;
 }
 
 #reviewChip,

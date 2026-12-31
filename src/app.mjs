@@ -4,10 +4,14 @@ import { recolorRendered } from './page-colors.mjs';
 import { createChangeMarks } from './pdf-changes.mjs';
 import { bootIsFine, failures, mark } from './smoke.mjs';
 import { createPanes, snapshotOfStage } from './panes.mjs';
-import { createPaneViewers, imagePane, paintMarkdownCopy } from './pane-viewers.mjs';
+import { createPaneViewers, imagePane } from './pane-viewers.mjs';
+import {
+  collectTextParts, isBlockOwner, makeReviewBadge, markdownBadgeHost, paintMarkdownByLines, paintMarkdownCopy,
+  paintPdfPage, placeMarkdownBadge, unwrapMarks, unwrapReviewMarks, updatePdfMarks, wrapReviewSpans, wrapSpanParts,
+} from './review-marks.mjs';
 import { REQUEST_GROUPS, reviewRequests, requestsLabel, toggleRequest } from './review-requests.mjs';
-import { ACTION_LABELS, REVIEW_ACTIONS, contextAt, findAllSpans, madeOnOlderVersion, findNormalizedSpan, normalizeReviewText, pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewLabel, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor } from './review-label.mjs';
-import { mapCollapsedIndex, reconcilePendingComment, reconcilePendingComments } from './review-sync.mjs';
+import { ACTION_LABELS, REVIEW_ACTIONS, REVIEW_TINTS, contextAt, findAllSpans, madeOnOlderVersion, normalizeReviewText, pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor } from './review-label.mjs';
+import { reconcilePendingComment, reconcilePendingComments } from './review-sync.mjs';
 import { watchPdfRendering } from './pdf-rendering.mjs';
 import { paginate, validPageView } from './md-pages.mjs';
 import { FORMAT_LABELS, blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from './md-edit.mjs';
@@ -254,6 +258,7 @@ const state = {
   reviewDocumentPath: null,
   reviewConflicts: new Map(),
   reviewLocations: new Map(),
+  pdfMarks: null,
   reattachReviewId: null,
   reopenReviewId: null,
   // Source lines where the paint found each applied review, for its before/after.
@@ -349,7 +354,7 @@ const paneViewers = createPaneViewers({
   createChangeMarks,
   recolor: (event) => recolorRendered(event, PAGE_COLORS[state.mode]),
   spreadMode: () => (state.pageViews.pdf === 'two' ? SpreadMode.EVEN : SpreadMode.NONE),
-  text: { collect: collectTextParts, wrap: wrapSpanParts, find: (layer) => markPdfLayer(layer) },
+  find: markPdfLayer,
   onPick: (path) => pickPane(path),
   remember: (path, view) => {
     if (view && state.tabs.some((tab) => tab.path === path)) state.views.set(path, view);
@@ -698,6 +703,7 @@ async function releaseDocument() {
   const task = state.task;
   state.task = null;
   state.document = null;
+  state.pdfMarks = null;
   pdfDigestDocument = pdfDigestPromise = null;
   if (!task) {
     return;
@@ -1014,7 +1020,6 @@ const MARKDOWN_WINDOW_WIDTH = 780;
 /// The space between two page boxes; style.css gives the grid the same.
 const PAGE_GAP = 24;
 const REVIEW_PANE_WIDTH = 280;
-const REVIEW_TINTS = 16;
 const REVIEW_CHIP_MS = 500;
 const COMMENT_SAVE_MS = 400;
 
@@ -1090,11 +1095,6 @@ function setMarkdownScale(scale) {
 }
 
 // ── Page views ────────────────────────────────────────────────────────────
-
-/// The article's own block, as opposed to the article or one of its page boxes.
-function isBlockOwner(element) {
-  return Boolean(element) && element !== ui.markdown && !element.classList.contains('md-page');
-}
 
 /// One menu for PDF and Markdown, remembered per kind. PDF.js lays out the
 /// spreads itself; Markdown is cut into A4 page boxes by paginateMarkdown.
@@ -2146,7 +2146,7 @@ async function applyTarget(target) {
       const anchors = ui.markdown.querySelectorAll('[data-line]');
       for (const anchor of anchors) {
         if (Number(anchor.dataset.line) >= target.line) {
-          from = isBlockOwner(anchor.parentElement) ? anchor.parentElement : anchor;
+          from = isBlockOwner(ui.markdown, anchor.parentElement) ? anchor.parentElement : anchor;
           break;
         }
       }
@@ -2218,26 +2218,6 @@ async function applyTarget(target) {
     runFind();
   }
   updatePageControls();
-}
-
-/// Replace each element matching `selector` under `root` by its children,
-/// then join the text that is left, once per parent.
-function unwrapMarks(root, selector) {
-  const parents = new Set();
-  for (const mark of root.querySelectorAll(selector)) {
-    const parent = mark.parentNode;
-    if (!parent) {
-      continue;
-    }
-    while (mark.firstChild) {
-      parent.insertBefore(mark.firstChild, mark);
-    }
-    mark.remove();
-    parents.add(parent);
-  }
-  for (const parent of parents) {
-    parent.normalize();
-  }
 }
 
 /// A target is an instruction, not a property of the tab: it fires once, and
@@ -2449,7 +2429,7 @@ async function fillPane(path, revision = 0) {
       embedMarkdownImages(article, revision);
       code?.colourCode(article);
       markFigures(article);
-      paintMarkdownCopy(article, reviews, { collect: collectTextParts, wrap: wrapSpanParts });
+      paintMarkdownCopy(article, reviews);
       markMarkdownCopy(article);
       if (scroller) scroller.scrollTop = top;
     } catch {
@@ -3467,7 +3447,9 @@ function markMarkdownCopy(article) {
   });
 }
 
-const markPdfLayer = (layer) => markFindIn(layer, false, () => document.createElement('find-q'));
+function markPdfLayer(layer) {
+  markFindIn(layer, false, () => document.createElement('find-q'));
+}
 
 function findInPanes() {
   window.clearTimeout(paneFindTimer);
@@ -4383,7 +4365,7 @@ function applyReviewStore(store, { authoritative = false } = {}) {
   if (!paintDrawsPanel) {
     renderReviewList();
   }
-  if (!samePaint) {
+  if (!samePaint || (state.file?.kind === 'pdf' && !state.pdfMarks)) {
     paintReviewMarks();
   }
   return true;
@@ -4492,7 +4474,7 @@ function renderReviewList() {
     const row = document.createElement('article');
     row.className = 'review-row';
     row.dataset.reviewId = review.id;
-    row.dataset.reviewTint = String(reviewTint(review));
+    row.dataset.reviewTint = String(reviewColor(review));
     row.dataset.action = review.action || 'improve';
     row.dataset.status = reviewStatus(review);
     const stateKey = reviewStateKey(state.file?.path, review.id);
@@ -5232,296 +5214,6 @@ async function jumpToReview(review) {
   }
 }
 
-function reviewTint(review) {
-  return typeof review === 'object' ? reviewColor(review, REVIEW_TINTS) : reviewColor({ id: review }, REVIEW_TINTS);
-}
-
-function makeReviewBadge(review) {
-  const badge = document.createElement('span');
-  badge.className = 'review-no';
-  badge.textContent = reviewLabel(review, state.reviews);
-  badge.dataset.reviewId = review.id;
-  badge.dataset.reviewTint = String(reviewTint(review));
-  return badge;
-}
-
-function clearReviewBadges(root) {
-  if (!root) {
-    return;
-  }
-  for (const node of root.querySelectorAll('.review-no, .review-nos')) {
-    node.remove();
-  }
-}
-
-function placeMarkdownBadge(host, review) {
-  let pack = host.querySelector(':scope > .review-nos');
-  if (!pack) {
-    pack = document.createElement('span');
-    pack.className = 'review-nos';
-    host.append(pack);
-  }
-  pack.append(makeReviewBadge(review));
-}
-
-function placePdfBadge(page, anchor, review) {
-  if (!page) {
-    return;
-  }
-  const badge = makeReviewBadge(review);
-  if (anchor) {
-    const pageRect = page.getBoundingClientRect();
-    const rect = anchor.getBoundingClientRect();
-    const top = Math.max(0, rect.top - pageRect.top - 12);
-    const near = [...page.querySelectorAll(':scope > .review-no')].filter((node) => {
-      const other = Number.parseFloat(node.style.top);
-      return Number.isFinite(other) && Math.abs(other - top) < 10;
-    }).length;
-    const baseLeft = rect.right - pageRect.left;
-    badge.style.left = `${Math.min(Math.max(0, page.clientWidth - 58), baseLeft + (near % 4) * 24)}px`;
-    badge.style.top = `${top + Math.floor(near / 4) * 18}px`;
-  } else {
-    badge.style.right = '8px';
-    badge.style.top = '8px';
-  }
-  page.append(badge);
-}
-
-function applyReviewTint(el, id) {
-  if (!el) {
-    return;
-  }
-  if (el.classList.contains('page')) {
-    el.classList.add('review-page');
-  } else if (el.closest('.textLayer')) {
-    el.classList.add('review');
-  } else {
-    el.classList.add('review-block');
-  }
-  el.dataset.reviewId = id;
-  const review = state.reviews.find((item) => item.id === id);
-  el.dataset.reviewTint = String(reviewTint(review || id));
-  if (reviewAction(review) === 'delete') el.dataset.reviewAction = 'delete';
-}
-
-function clearReviewTint(el) {
-  if (!el) {
-    return;
-  }
-  el.classList.remove('review-block', 'review', 'review-page');
-  delete el.dataset.reviewId;
-  delete el.dataset.reviewTint;
-  delete el.dataset.reviewAction;
-  delete el.dataset.reviewStatus;
-}
-
-function unwrapReviewMarks(root) {
-  if (!root) {
-    return;
-  }
-  clearReviewBadges(root);
-  for (const hit of root.querySelectorAll('.review-hit')) {
-    hit.remove();
-  }
-  // `review-q` — not `span`. PDF.js makes every textLayer span
-  // `position:absolute`; a nested span's wash then covers the whole line.
-  unwrapMarks(root, 'mark.review, review-q');
-  for (const el of [...root.querySelectorAll('.review-block, span.review, [data-review-tint]')]) {
-    if (el.classList.contains('review-no') || el.classList.contains('review-nos')) {
-      el.remove();
-      continue;
-    }
-    clearReviewTint(el);
-  }
-}
-
-const BLOCK_ELEMENTS = 'p,li,h1,h2,h3,h4,h5,h6,td,th,tr,table,ul,ol,dt,dd,blockquote,pre,div,hr,figcaption,summary';
-
-/// The text of `root` in reading order, lower-cased and with runs of white
-/// space as one space, plus where each text node sits in it. Badges are not
-/// text of the document. PDF.js splits a line into spans, so between two nodes
-/// a space is added; with `inline` (Markdown) nodes inside one block run
-/// together, as `wa**ke**` reads, and a space goes only where the source has
-/// one or a block ends.
-function collectTextParts(root, inline = false) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const parts = [];
-  let joined = '';
-  let node;
-  let owner = null;
-  let badge = false;
-  let block = null;
-  let lastBlock = null;
-  let spaced = false;
-  // `joined.endsWith` would flatten a string of megabytes at every node.
-  let endsSpace = false;
-  while ((node = walker.nextNode())) {
-    const parent = node.parentElement;
-    if (parent !== owner) {
-      owner = parent;
-      badge = Boolean(parent?.closest('.review-nos'));
-      block = inline ? (parent?.closest(BLOCK_ELEMENTS) ?? null) : null;
-    }
-    if (badge) {
-      continue;
-    }
-    const piece = node.textContent.replace(/\s+/g, ' ').toLowerCase();
-    if (!piece.trim()) {
-      spaced = inline;
-      continue;
-    }
-    if (joined && !endsSpace && !piece.startsWith(' ') && (!inline || spaced || block !== lastBlock)) {
-      joined += ' ';
-      endsSpace = true;
-    }
-    spaced = false;
-    lastBlock = block;
-    const used = piece.startsWith(' ') && endsSpace ? piece.trimStart() : piece;
-    const start = joined.length;
-    joined += used;
-    endsSpace = used.endsWith(' ');
-    parts.push({
-      node,
-      start,
-      end: joined.length,
-      drop: piece.length - used.length,
-    });
-  }
-  return { joined, parts };
-}
-
-function offsetsInPart(part, idx, end) {
-  const localStart = Math.max(0, idx - part.start) + (part.drop || 0);
-  const localEnd = Math.min(part.end, end) - part.start + (part.drop || 0);
-  const from = mapCollapsedIndex(part.node.textContent, localStart);
-  const to = mapCollapsedIndex(part.node.textContent, localEnd);
-  return [from, Math.max(from, to)];
-}
-
-/// Wrap only the matched characters. Markdown uses `<mark class="review">`.
-/// PDF uses a custom `<review-q>` — never a `<span>` — because PDF.js styles
-/// every textLayer span as `position:absolute`, and a nested span's
-/// background then paints the whole sentence box.
-function wrapQuoteFragments(root, quote, id, { asMark = false, match = null } = {}) {
-  const needle = String(quote || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-  if (!root || needle.length < 2) {
-    return null;
-  }
-  const { joined, parts } = collectTextParts(root, asMark);
-  const found = match || findNormalizedSpan(joined, needle);
-  if (!found) {
-    return null;
-  }
-  return wrapSpanParts(root, parts, found, () => {
-    const wrap = document.createElement(asMark ? 'mark' : 'review-q');
-    if (asMark) {
-      wrap.className = 'review';
-    }
-    applyReviewTint(wrap, id);
-    return wrap;
-  });
-}
-
-/// Wrap the text nodes under `found` in elements from `makeWrap`, splitting
-/// the first and last node at the span's edges. Returns the first element.
-/// Wrapping later spans first keeps the offsets of earlier ones valid.
-function wrapSpanParts(root, parts, found, makeWrap) {
-  let first = null;
-  // `parts` is in reading order: find the first one that ends after the span
-  // starts, and stop at the first that starts after it ends.
-  let low = 0;
-  for (let high = parts.length; low < high;) {
-    const middle = (low + high) >> 1;
-    if (parts[middle].end > found.start) {
-      high = middle;
-    } else {
-      low = middle + 1;
-    }
-  }
-  for (let at = low; at < parts.length && parts[at].start < found.end; at += 1) {
-    const part = parts[at];
-    const node = part.node;
-    if (!node.parentNode || !root.contains(node)) {
-      continue;
-    }
-    const [from, to] = offsetsInPart(part, found.start, found.end);
-    if (to <= from) {
-      continue;
-    }
-    const textLen = node.textContent.length;
-    const endAt = Math.min(Math.max(to, from), textLen);
-    const startAt = Math.min(from, endAt);
-    if (endAt < textLen) {
-      node.splitText(endAt);
-    }
-    const mid = startAt > 0 ? node.splitText(startAt) : node;
-    const wrap = makeWrap();
-    mid.parentNode.insertBefore(wrap, mid);
-    wrap.appendChild(mid);
-    if (!first) {
-      first = wrap;
-    }
-  }
-  return first;
-}
-
-function wrapPdfQuote(layer, quote, id, match = null) {
-  return wrapQuoteFragments(layer, quote, id, { asMark: false, match });
-}
-
-function wrapQuoteIn(root, quote, id) {
-  return wrapQuoteFragments(root, quote, id, { asMark: true });
-}
-
-function markdownReviewMark(id, { changed = false } = {}) {
-  const mark = document.createElement('mark');
-  mark.className = changed ? 'review changed' : 'review';
-  applyReviewTint(mark, id);
-  return mark;
-}
-
-/// A review saved without context: look for its quote in the blocks of its
-/// line range, or tint those blocks. Returns the block that takes the badge.
-function paintMarkdownByLines(review) {
-  const start = review.at.line;
-  const end = review.at.end || start;
-  const hosts = [];
-  for (const anchor of ui.markdown.querySelectorAll('[data-line]')) {
-    const line = Number(anchor.dataset.line);
-    if (line < start || line > end) {
-      continue;
-    }
-    hosts.push(isBlockOwner(anchor.parentElement) ? anchor.parentElement : anchor);
-  }
-  let badgeHost = null;
-  let wrapped = false;
-  for (const host of hosts) {
-    if (wrapQuoteIn(host, review.quote, review.id)) {
-      wrapped = true;
-      badgeHost ??= host;
-    }
-  }
-  if (!wrapped) {
-    for (const host of hosts) {
-      applyReviewTint(host, review.id);
-      badgeHost ??= host;
-    }
-  }
-  return badgeHost;
-}
-
-/// The block that carries a mark's line anchor, where its badge goes.
-function markdownBadgeHost(mark) {
-  let host = mark.parentElement;
-  while (isBlockOwner(host) && !host.querySelector(':scope > [data-line]')) {
-    host = host.parentElement;
-  }
-  return isBlockOwner(host) ? host : mark.parentElement;
-}
-
 function paintMarkdownMarks() {
   // A find mark inside a word would split the text a review quote is matched in.
   const finding = state.mdFind;
@@ -5529,12 +5221,10 @@ function paintMarkdownMarks() {
   unwrapReviewMarks(ui.markdown);
   // Every review is matched against the text as it is now, before any mark
   // splits it, then wrapped from the last offset to the first.
-  const text = collectTextParts(ui.markdown, true);
-  const joined = text.joined;
-  let parts = text.parts;
+  const { joined, parts } = collectTextParts(ui.markdown, true);
   const locations = new Map();
   const located = [];
-  const byLines = new Map();
+  const byLines = [];
   for (const review of state.reviews) {
     if (!review.at?.line) {
       continue;
@@ -5543,7 +5233,7 @@ function paintMarkdownMarks() {
     if (found.status === 'located' || found.status === 'changed') {
       located.push({ review, found });
     } else if (found.legacy) {
-      byLines.set(review, null);
+      byLines.push(review);
     }
     const gone = reviewAction(review) === 'delete' && reviewStatus(review) === 'done';
     // `lines`: no context was saved, so the line range stands in for the text.
@@ -5557,31 +5247,19 @@ function paintMarkdownMarks() {
   const hosts = new Map();
   const heals = [];
   const spans = new Map();
-  let lowest = Infinity;
-  for (const item of [...located].sort((one, two) => two.found.start - one.found.start)) {
-    if (item.found.end > lowest) {
-      // Overlaps one already wrapped: the text nodes have been split since.
-      ({ parts } = collectTextParts(ui.markdown, true));
+  for (const [review, { first, last, found }] of wrapReviewSpans(ui.markdown, parts, located, true)) {
+    hosts.set(review, markdownBadgeHost(ui.markdown, first));
+    if (review.before && reviewStatus(review) === 'done') {
+      spans.set(reviewStateKey(state.file.path, review.id),
+        atRange(lineNear(first, ui.markdown), lineNear(last, ui.markdown), 'line'));
     }
-    lowest = item.found.start;
-    const changed = item.found.status === 'changed';
-    let last = null;
-    const first = wrapSpanParts(ui.markdown, parts, item.found, () => {
-      last = markdownReviewMark(item.review.id, { changed });
-      return last;
-    });
-    hosts.set(item.review, first && markdownBadgeHost(first));
-    if (first && item.review.before && reviewStatus(item.review) === 'done') {
-      spans.set(reviewStateKey(state.file.path, item.review.id),
-        atRange(lineNear(first, ui.markdown), lineNear(last ?? first, ui.markdown), 'line'));
-    }
-    if (first && !changed) {
-      const heal = markdownHealPatch(item.review, joined, item.found, first, last);
+    if (found.status !== 'changed') {
+      const heal = markdownHealPatch(review, joined, found, first, last);
       if (heal) heals.push(heal);
     }
   }
-  for (const review of byLines.keys()) {
-    hosts.set(review, paintMarkdownByLines(review));
+  for (const review of byLines) {
+    hosts.set(review, paintMarkdownByLines(ui.markdown, review));
   }
   // After all the matching: a badge is text too.
   for (const review of state.reviews) {
@@ -5687,26 +5365,13 @@ async function pdfDocumentDigest(pdf = state.document) {
   }
 }
 
-function placePdfBadgeAtPosition(page, review, position) {
-  const pageView = pdfViewer.getPageView(position.page - 1);
-  if (!pageView?.viewport) return;
-  const cssX = position.x * pageView.viewport.width / pageView.pdfPage.getViewport({
-    scale: 1, rotation: pageView.viewport.rotation,
-  }).width;
-  const cssY = position.y * pageView.viewport.height / pageView.pdfPage.getViewport({
-    scale: 1, rotation: pageView.viewport.rotation,
-  }).height;
-  const badge = makeReviewBadge(review);
-  const near = page.querySelectorAll(':scope > .review-no').length;
-  badge.style.left = `${Math.max(0, cssX + (near % 4) * 24)}px`;
-  badge.style.top = `${Math.max(0, cssY - 12 + Math.floor(near / 4) * 18)}px`;
-  page.append(badge);
-}
-
 async function paintPdfMarks() {
   const generation = state.generation;
   const pdf = state.document;
   const serial = ++pdfPaintSerial;
+  if (!pdf) return;
+  // While the first index is pending, more layers need no separate lookup.
+  state.pdfMarks ??= new Map();
   // An empty store needs no file digest or full-document text extraction.
   // Still remove old marks when the last review was deleted.
   let digest;
@@ -5716,73 +5381,18 @@ async function paintPdfMarks() {
       const needsDigest = state.reviews.some(({ anchor }) => anchor?.position && anchor.documentRevision != null);
       [digest, locate] = await Promise.all([needsDigest && pdfDocumentDigest(pdf), pdfReviewIndex(pdf)]);
     } catch {
-      return;
+      // An incomplete rebuild can fail while reading the digest. Clear stale marks below.
     }
   }
   if (serial !== pdfPaintSerial || pdf !== state.document || generation !== state.generation || state.file?.kind !== 'pdf') return;
-  // A long PDF has a placeholder for every page. Only clean pages that
-  // still carry a badge or highlight, including badges without a text layer.
-  const marked = ui.viewer.querySelectorAll('.review-no, review-q, .review-page');
-  const pages = new Set(Array.from(marked, (node) => node.closest('.page')));
-  for (const page of pages) {
-    if (!page) continue;
-    clearReviewBadges(page);
-    clearReviewTint(page);
-    unwrapReviewMarks(page.querySelector('.textLayer'));
-  }
-  if (!locate) {
-    state.reviewLocations.clear();
-    return;
-  }
-  const locationUpdates = new Map();
-  for (const review of state.reviews) {
-    const start = review.at?.page;
-    const anchor = review.anchor || { position: start ? { page: start } : null };
-    if (reviewAction(review) === 'delete' && reviewStatus(review) === 'done') {
-      locationUpdates.set(reviewStateKey(state.file.path, review.id), 'preserved');
-      continue;
-    }
-    const resolved = locate(review);
-    if (resolved.status !== 'located' && resolved.status !== 'changed') {
-      const position = anchor.position;
-      const sameRevision = anchor.documentRevision != null && anchor.documentRevision === digest;
-      const page = position?.page && ui.viewer.querySelector(`.page[data-page-number="${position.page}"]`);
-      if (sameRevision && page) {
-        locationUpdates.set(reviewStateKey(state.file.path, review.id), 'positioned');
-        placePdfBadgeAtPosition(page, review, position);
-      } else {
-        locationUpdates.set(reviewStateKey(state.file.path, review.id), resolved.status);
-      }
-      continue;
-    }
-    locationUpdates.set(reviewStateKey(state.file.path, review.id), resolved.status);
-    const page = ui.viewer.querySelector(`.page[data-page-number="${resolved.page}"]`);
-    const layer = page?.querySelector('.textLayer');
-    if (!page) continue;
-    if (layer) {
-      const local = resolveReviewAnchor([{ page: resolved.page, text: collectTextParts(layer).joined }], review.quote, {
-        ...anchor, position: { ...anchor.position, page: resolved.page },
-      });
-      const first = local.status === 'located' || local.status === 'changed'
-        ? wrapPdfQuote(layer, review.quote, review.id, { start: local.start, end: local.end })
-        : null;
-      if (first && local.status === 'changed') {
-        for (const piece of layer.querySelectorAll(`review-q[data-review-id="${review.id}"]`)) {
-          piece.classList.add('changed');
-        }
-      }
-      if (first) {
-        placePdfBadge(page, first, review);
-        continue;
-      }
-    }
-    const sameRevision = anchor.documentRevision != null && anchor.documentRevision === digest;
-    if (sameRevision && anchor.position?.page === resolved.page) {
-      placePdfBadgeAtPosition(page, review, anchor.position);
-    }
-  }
-  state.reviewLocations = locationUpdates;
-  renderReviewList();
+  const locations = new Map();
+  state.pdfMarks = updatePdfMarks(pdfViewer, state.pdfMarks, {
+    reviews: state.reviews, locate, digest,
+    report: (review, status) => locations.set(reviewStateKey(state.file.path, review.id), status),
+  });
+  state.reviewLocations = locations;
+  if (locate) renderReviewList();
+  else if (state.reviews.length) state.pdfMarks = null; // retry on the next layer
 }
 
 function paintReviewMarks() {
@@ -5794,14 +5404,7 @@ function paintReviewMarks() {
 }
 
 function reviewFromEvent(event) {
-  const host =
-    event.target instanceof Element
-      ? event.target.closest('[data-review-id], .review-page')
-      : null;
-  if (!host) {
-    return null;
-  }
-  return host.dataset.reviewId || null;
+  return event.target?.closest?.('[data-review-id]')?.dataset.reviewId || null;
 }
 
 let reviewChipTimer = 0;
@@ -7500,11 +7103,23 @@ ui.noteSave.addEventListener('click', () => void saveNote());
 ui.noteCancel.addEventListener('click', () => closeNoteBox());
 ui.noteClose.addEventListener('click', () => closeNoteBox());
 
+function repaintPdfReviews(view) {
+  const entries = view?.textLayer && state.pdfMarks.get(view.id);
+  if (entries) paintPdfPage(view, entries);
+}
 
-eventBus.on('textlayerrendered', () => {
-  if (state.file?.kind === 'pdf' && state.reviewDocumentPath === state.file.path && state.reviews.length) {
-    paintPdfMarks();
-  }
+eventBus.on('textlayerrendered', ({ source, pageNumber }) => {
+  if (state.file?.kind !== 'pdf' || state.reviewDocumentPath !== state.file.path || !state.reviews.length) return;
+  if (!state.pdfMarks) return void paintPdfMarks();
+  if (source === pdfViewer.getPageView(pageNumber - 1)) repaintPdfReviews(source);
+});
+
+// PDF.js rewrites the matched text nodes before notifying us. A query change
+// or closing Find affects every cached layer, never the unloaded pages.
+eventBus.on('updatetextlayermatches', ({ pageIndex }) => {
+  if (!state.pdfMarks?.size) return;
+  if (pageIndex === -1) pdfViewer.getCachedPageViews().forEach(repaintPdfReviews);
+  else repaintPdfReviews(pdfViewer.getPageView(pageIndex));
 });
 
 eventBus.on('pagechanging', updatePageControls);

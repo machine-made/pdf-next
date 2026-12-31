@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-- Plain Markdown opens without starting the PDF worker or loading syntax grammars. PDF reloads skip character maps and reuse review matches while scrolling.
+- Improved scrolling in reviewed PDFs by drawing only the new page’s marks and keeping the comment editor and its selection in place.
+- Fixed review highlights disappearing when Find matched the same text.
+- Improved Markdown startup by loading syntax highlighting only for code with a language tag. The PDF worker starts when you open your first PDF.
 - Fixed the review card on short screens. Scroll through a long quote or the request buttons with the comment and Save still in reach.
-- Updated the machine-made fonts to Type 0.5.0. Added Warp and STIX Two Text for Markdown and Intel One Mono for code. Settings shows a sample of each selected font.
-- Made the active pane easier to identify. Manual reloads show a check mark on Reload. Automatic refreshes stay quiet unless something needs attention.
-- Updated PDF.js to 6.5.438 and kept limits on decoded streams, page caching and high-zoom rendering.
-- Updated equation rendering and PDF reduction. Inline alignment and shared macros still work, and oversized decoded objects still stop reduction.
+- Changed the bundled machine-made fonts to Type 0.5.0. Added Warp and STIX Two Text for Markdown and Intel One Mono for code. Settings shows a sample of each selected font.
+- Improved the visibility of the active pane. Manual reloads show a check mark on Reload. Automatic refreshes stay quiet unless something needs attention.
+- Changed the PDF renderer to PDF.js 6.5.438 and kept limits on decoded streams, page caching and high-zoom rendering.
+- Improved equation rendering and PDF reduction. Inline alignment and shared macros still work, and oversized decoded objects still stop reduction.
 
 ## 0.19.3
 

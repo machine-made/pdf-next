@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import './check_pdf_stream_limits.mjs';
 import { REQUEST_GROUPS, REVIEW_REQUESTS, reviewRequests, requestsLabel, toggleRequest } from '../src/review-requests.mjs';
 import { findAllSpans, findNormalizedSpan, normalizeReviewText, reviewLabel, pdfReviewIndex, resolveReviewAnchor, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor, resolveMarkdownReview, selectionContext, madeOnOlderVersion, contextAt, ACTION_LABELS, REVIEW_ACTIONS, REVIEW_STATUSES } from '../src/review-label.mjs';
+import { unwrapMarks, updatePdfMarks } from '../src/review-marks.mjs';
 import { paginate, validPageView } from '../src/md-pages.mjs';
 import { blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from '../src/md-edit.mjs';
 import { CARET_MESSAGES, backspaceEdit, continuesTyping, forwardDeleteEdit, insertEdit, nodeAtOffset, offsetInText, relocate } from '../src/caret-edit.mjs';
@@ -36,6 +37,8 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 }
 
 const app = await readFile('src/app.mjs', 'utf8');
+const viewers = await readFile('src/pane-viewers.mjs', 'utf8');
+const reviewMarks = await readFile('src/review-marks.mjs', 'utf8');
 const main = await readFile('src-tauri/src/main.rs', 'utf8');
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 const styles = await readFile('src/style.css', 'utf8');
@@ -556,7 +559,7 @@ function appFunction(name, next, context, source = app) {
   const marks = Array.from({ length: 50 }, () => ({ parentNode: parent, firstChild: null, remove() {} }));
   const other = { insertBefore() {}, normalize() { joins += 100; } };
   marks.push({ parentNode: other, firstChild: null, remove() {} });
-  appFunction('unwrapMarks', '/// A target is an instruction', { })({ querySelectorAll: () => marks }, 'mark');
+  unwrapMarks({ querySelectorAll: () => marks }, 'mark');
   assert.equal(joins, 101, 'Each parent is normalized exactly once.');
 }
 
@@ -572,9 +575,9 @@ function appFunction(name, next, context, source = app) {
       at,
     },
   }));
-  const wrap = appFunction('wrapSpanParts', 'function wrapPdfQuote', {
-    offsetsInPart: (part) => [0, 4],
-  });
+  const wrap = appFunction('wrapSpanParts', '/// The article', {
+    offsetsInPart: () => [0, 4],
+  }, reviewMarks);
   const first = wrap({ contains: () => true }, parts, { start: 50_001, end: 50_012 }, () => ({
     appendChild(node) { wrapped.push(node.at); },
   }));
@@ -586,8 +589,11 @@ function appFunction(name, next, context, source = app) {
 // Text for matching: badges are not text, inline markup does not add spaces, blocks do.
 {
   const node = (text, parent) => ({ textContent: text, parentElement: parent });
-  const element = ({ block = null, badge = false } = {}) => ({
-    closest: (selector) => (selector.includes('review-nos') ? (badge ? {} : null) : block),
+  const element = ({ block = null, badge = false, item = null } = {}) => ({
+    closest(selector) {
+      if (selector === '.review-nos') return badge ? {} : null;
+      return selector === 'p' ? block : item;
+    },
   });
   const p1 = element({ block: 'p1' });
   const bold = element({ block: 'p1' });
@@ -599,11 +605,13 @@ function appFunction(name, next, context, source = app) {
     BLOCK_ELEMENTS: 'p',
     NodeFilter: { SHOW_TEXT: 4 },
     document: { createTreeWalker: () => { let at = 0; return { nextNode: () => nodes[at++] ?? null }; } },
-  })({}, inline);
+  }, reviewMarks)({}, inline);
   assert.equal(collect(true).joined, 'wake is long and next',
     'Inline markup runs together, a space stays where the source has one, and a block ends with a space.');
   assert.equal(collect(false).joined, 'wa ke is long and next', 'PDF text spans are still separated.');
   assert.equal(collect(true).parts.length, 6, 'Whitespace and badges make no parts.');
+  nodes.splice(0, nodes.length, node('Wa', p1), node('KE', element({ item: p1 })), node('s', p1), node('Next', p2));
+  assert.equal(collect(false).joined, 'wakes next', 'A review splitting one PDF.js item must leave subsequent offsets intact.');
 }
 
 // Markdown reviews are located by the text around the quote.
@@ -727,7 +735,7 @@ for (const kind of ['markdown', 'pdf']) {
       state, ui: { reviewList: list, reviewCount: element() },
       document: { activeElement: null, createElement: element, createTextNode: (text) => text },
       draftsForPath: () => new Map(), pendingComments: new Map(), commentDraftKey: () => 'k',
-      reviewStateKey: (path, id) => `${path}\u0000${id}`, reviewTint: () => 1, makeReviewBadge: element,
+      reviewStateKey: (path, id) => `${path}\u0000${id}`, reviewColor: () => 1, makeReviewBadge: element,
       formatSelection: () => 'a.md:1', reviewAction, reviewStatus, madeOnOlderVersion, ACTION_LABELS, reviewRequests, requestsLabel,
       scheduleCommentSave() {}, flushCommentSave() {}, discardReviewDraft() {}, saveDraftAfterConflict() {},
       patchReview() {}, deleteReview() {}, selectReview() {}, jumpToReview() {}, reattachReview() {}, setStatus() {},
@@ -771,11 +779,12 @@ for (const kind of ['markdown', 'pdf']) {
     wrapSpanParts: (root, parts, span) => { calls.push(['span', span.start]); return { parentElement: null }; },
     markdownReviewMark: () => ({}),
     markdownBadgeHost: () => null,
-    paintMarkdownByLines: (review) => { calls.push(['lines', review.id]); return null; },
+    paintMarkdownByLines: (article, review) => { calls.push(['lines', review.id]); return null; },
     placeMarkdownBadge() {},
     contextAt, atRange: (line) => ({ line }), lineNear: () => 1,
     window: { setTimeout() {}, clearTimeout() {} },
   };
+  context.wrapReviewSpans = appFunction('wrapReviewSpans', 'export function paintMarkdownCopy(', context, reviewMarks);
   const paint = appFunction('paintMarkdownMarks', 'function paintReviewMarks', context);
   const at = { line: 1 };
   state.reviews = [
@@ -1315,7 +1324,7 @@ for (const pauseAt of ['save', 'close']) {
 
 {
   const state = {
-    file: { kind: 'pdf', revision: 1 }, reviewLocations: new Map(), generation: 1,
+    file: { kind: 'pdf', revision: 1 }, document: {}, reviewLocations: new Map(), generation: 1,
     reviews: [{ id: 'r1', at: { page: 1, end: 4_294_967_295 }, quote: 'quote' }],
   };
   let visited = 0;
@@ -1324,25 +1333,36 @@ for (const pauseAt of ['save', 'close']) {
     pdfPaintSerial: 0,
     reviewStateKey: (path, id) => `${path}\u0000${id}`,
     pdfDocumentDigest() { assert.fail('A text-only review needs no PDF bytes.'); },
-    reviewAction,
-    reviewStatus,
-    resolveReviewAnchor,
-    renderReviewList() {},
-    pdfViewer: { pagesCount: 3 },
+    updatePdfMarks, renderReviewList() {},
+    pdfViewer: { pagesCount: 3, getPageView(index) {
+      visited += 1;
+      assert.equal(index, 0, 'Only the matched page needs a lookup.');
+      return null;
+    } },
     pdfReviewIndex: async () => (review) => resolveReviewAnchor([
       { page: 1, text: 'quote' }, { page: 2, text: 'other' }, { page: 3, text: 'else' },
     ], review.quote, review.anchor),
-    ui: { viewer: {
-      querySelectorAll: () => [],
-      querySelector: () => {
-        visited += 1;
-        assert.ok(visited <= 3, 'An imported review must not scan beyond the PDF page count.');
-        return null;
-      },
-    } },
   });
   await paint();
   assert.equal(visited, 1, 'The stored end page cannot expand work beyond its unique text match.');
+}
+
+// A read started on the previous document cannot replace marks in the next.
+{
+  const state = { file: { kind: 'pdf' }, document: {}, generation: 1, reviews: [{ quote: 'old' }] };
+  let finish;
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0,
+    pdfReviewIndex: () => new Promise((resolve) => { finish = resolve; }),
+    updatePdfMarks() { assert.fail('Late extraction must not touch the new document.'); },
+  });
+  const pending = paint();
+  state.generation += 1;
+  state.document = {};
+  state.pdfMarks = null;
+  finish(() => ({ status: 'located', page: 1 }));
+  await pending;
+  assert.equal(state.pdfMarks, null);
 }
 
 // Concurrent paints share extraction. Review records and document revisions
@@ -1370,31 +1390,30 @@ for (const pauseAt of ['save', 'close']) {
 
 // Removing the last review clears old marks without reading the entire PDF.
 {
-  const state = { file: { kind: 'pdf' }, reviews: [], reviewLocations: new Map([['r1', 'found']]) };
+  const state = { file: { kind: 'pdf' }, document: {}, reviews: [], reviewLocations: new Map([['r1', 'found']]) };
   const calls = [];
-  const markedPage = { querySelector: () => ({}) };
-  const mark = { closest: () => markedPage };
+  const marked = () => new Map([[7, [{}, {}, {}]]]);
+  state.pdfMarks = marked();
   const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
-    state, pdfPaintSerial: 0,
+    state, pdfPaintSerial: 0, updatePdfMarks,
     pdfDocumentDigest() { calls.push('digest'); },
     pdfReviewIndex() { calls.push('extract'); return null; },
-    ui: { viewer: { querySelectorAll(selector) {
-      assert.notEqual(selector, '.page', 'Never sweep all page placeholders to remove a review.');
-      return [mark, mark, mark];
-    } } },
-    clearReviewBadges() { calls.push('badges'); },
-    clearReviewTint() { calls.push('tint'); },
-    unwrapReviewMarks() { calls.push('marks'); },
+    pdfViewer: { pagesCount: 400, getPageView(index) {
+      calls.push(index);
+      return { div: { querySelectorAll(selector) { calls.push(selector); return []; } } };
+    } },
   });
   await paint();
-  assert.deepEqual(calls, ['badges', 'tint', 'marks']);
+  assert.deepEqual(calls, [6, '.review-no, .review-nos', 'review-q'], 'Only the previously marked page is cleaned, once.');
   assert.equal(state.reviewLocations.size, 0);
   calls.length = 0;
+  state.pdfMarks = marked();
   state.reviews = [{ quote: 'other text' }];
   state.reviewLocations.set('r2', 'located');
   await paint();
-  assert.deepEqual(calls, ['extract', 'badges', 'tint', 'marks'], 'Failed extraction clears obsolete marks.');
+  assert.deepEqual(calls, ['extract', 6, '.review-no, .review-nos', 'review-q'], 'Failed extraction clears obsolete marks.');
   assert.equal(state.reviewLocations.size, 0);
+  assert.equal(state.pdfMarks, null, 'The next layer may retry a failed read.');
 }
 
 {
@@ -2489,14 +2508,9 @@ assert.match(
   'The comment box sits on the selection, not pinned to the toolbar corner.',
 );
 assert.match(
-  app,
-  /function wrapPdfQuote\([\s\S]*?wrapQuoteFragments\(layer, quote, id/,
-  'A quote that spans PDF.js nodes must still receive a tint.',
-);
-assert.match(
-  app,
-  /createElement\(asMark \? 'mark' : 'review-q'\)/,
-  'PDF quotes wrap matched glyphs in <review-q>, not a textLayer span.',
+  reviewMarks,
+  /wrapSpanParts\(root, parts, found, [\s\S]*?createElement\('review-q'\)/,
+  'A PDF quote spanning several nodes uses review-q for each matched fragment.',
 );
 assert.match(
   styles,
@@ -2625,6 +2639,9 @@ assert.notEqual(reviewStateKey('a.pdf', 'r1'), reviewStateKey('b.pdf', 'r1'),
   }).status, 'located', 'Context still selects one candidate when spaces are ignored.');
 }
 {
+  // Overlapping loose candidates advance their starts and ends separately.
+  assert.deepEqual(resolveReviewAnchor([{ page: 1, text: 'a b a b a tail' }], 'aba', { suffix: 'tail' }),
+    { status: 'located', page: 1, start: 4, end: 9 });
   const prefix = 'p'.repeat(48);
   const suffix = 's'.repeat(48);
   const anchor = { prefix: `ignored ${prefix}`, suffix: `${suffix} ignored` };
@@ -2882,7 +2899,7 @@ for (const [kind, signature, panels, paints] of [
 // A target aimed at Markdown leaves find marks alone, so the counter stays true.
 {
   const selectors = [];
-  await appFunction('applyTarget', '/// Replace each element', {
+  await appFunction('applyTarget', '/// A target is an instruction', {
     state: { file: { kind: 'markdown' } }, ui: { markdown: {} }, nav: { push() {} },
     setRaw() {}, unwrapMarks: (root, selector) => selectors.push(selector),
   })({ line: null, search: null, page: null });
@@ -2896,34 +2913,17 @@ assert.match(
 );
 assert.match(
   app,
-  /function reviewTint\(review\)[\s\S]*?REVIEW_TINTS/,
+  /row\.dataset\.reviewTint = String\(reviewColor\(review\)\)/,
   'Review marks use the persisted color from the record.',
 );
-assert.match(
-  app,
-  /PDF\.js styles[\s\S]*?position:absolute[\s\S]*?nested span/,
-  'PDF quote wash must not nest a span inside the textLayer.',
-);
 {
-  const wrap = app.match(/function wrapQuoteFragments\([\s\S]*?\nfunction wrapPdfQuote/)?.[0] || '';
-  assert.ok(wrap, 'wrapQuoteFragments must sit next to wrapPdfQuote.');
-  assert.doesNotMatch(
-    wrap,
-    /createElement\('span'\)/,
-    'A nested textLayer span becomes position:absolute and washes the whole line.',
-  );
-  assert.doesNotMatch(
-    wrap,
-    /createElement\('mark'\)/,
-    'Wrapping PDF.js text in bare createElement(mark) is only for markdown via asMark.',
-  );
-  assert.match(wrap, /'review-q'/, 'PDF path creates <review-q>.');
+  const wrap = reviewMarks.slice(reviewMarks.indexOf('// Match before splitting'), reviewMarks.indexOf('export function paintMarkdownCopy('));
+  assert.match(wrap, /PDF\.js styles[\s\S]*?position:absolute[\s\S]*?nested span/);
+  assert.doesNotMatch(wrap, /createElement\('(span|mark)'\)/, 'PDF.js text must never be wrapped in a span or a Markdown mark.');
+  assert.match(wrap, /createElement\('review-q'\)/);
 }
-assert.match(
-  app,
-  /function wrapQuoteIn\([\s\S]*?asMark: true/,
-  'Markdown quotes wrap the matched words.',
-);
+assert.match(reviewMarks, /function wrapQuoteIn\([\s\S]*?wrapSpanParts\(root, parts, span, \(\) => markdownReviewMark\(review\)/,
+  'Legacy Markdown quotes still wrap only the matched words.');
 assert.match(
   styles,
   /\[data-review-tint='1'\][\s\S]*?\[data-review-tint='16'\]/,
@@ -3654,7 +3654,6 @@ assert.match(page, /<script src="\.\/vendor\/dockview\/dockview-core\.min\.noSty
   assert.ok(!/markdownStageSplit|splitDivider/.test(page), 'The old split view is gone.');
   // Panes that are not live: their own PDF viewer on the one worker, freed
   // whenever a copy leaves its pane; review marks; a drag that goes on live.
-  const viewers = await readFile('src/pane-viewers.mjs', 'utf8');
   assert.match(app, /const paneViewers = createPaneViewers\(\{\s*load: loadPdf,/, 'Pane viewers load through the app loader.');
   assert.match(app, /function loadPdf\(url\) \{\s*pdfWorker \?\?= new PDFWorker\(\);\s*return getDocument\(\{[\s\S]*?worker: pdfWorker,/, 'Pane viewers share the one worker.');
   assert.match(viewers, /dispose\(\) \{[\s\S]*?setDocument\(null\)[\s\S]*?abort\.abort\(\);[\s\S]*?task\?\.destroy\(\)/,
@@ -3668,7 +3667,7 @@ assert.match(page, /<script src="\.\/vendor\/dockview\/dockview-core\.min\.noSty
   }
   assert.match(app, /function watchVisiblePanes\(\) \{[\s\S]*?paneViewers\.keep\(paths\);/, 'A pane showing another file frees its viewer.');
   assert.match(app, /if \(paneViewers\.reload\(path, url\)\) \{\s*paneViewers\.setReviews\(path, reviews\);/, 'A PDF pane follows its file and its reviews.');
-  assert.match(app, /paintMarkdownCopy\(article, reviews,/, 'A Markdown copy shows its review marks.');
+  assert.match(app, /paintMarkdownCopy\(article, reviews\)/, 'A Markdown copy shows its review marks.');
   assert.match(app, /paneViewers\.cleanup\(\);\s*try \{\s*await state\.document\?\.cleanup\(\);/, 'A hidden window frees pane caches too.');
   assert.match(viewers, /cover\.addEventListener\('pointerdown', \(event\) => \{\s*event\.preventDefault\(\);\s*dragIntoLive\(event, onPick\);/,
     'A press on a copy makes it live and the drag goes on as a selection.');

@@ -80,6 +80,41 @@ ok(await waitFor(() => !document.querySelector('#viewer review-q') &&
 await setReviews([]);
 ok(await waitFor(() => !document.querySelector('#viewer [data-review-id]')), 'Deleting the last badge leaves no stale mark');
 
+// Overlapping reviews must survive page eviction without replacing the
+// comment editor when another page arrives.
+const inner = { ...quoted, id: 'r2', quote: 'line 1 sto', comment: 'Please check' };
+await setReviews([inner, quoted]);
+const both = () => waitFor(() => {
+  const text = (id) => [...document.querySelectorAll('#viewer review-q[data-review-id="' + id + '"]')]
+    .map((node) => node.textContent).join('');
+  return text('r2') === 'line 1 sto' && text('r1') === 'Page 1 line 1 stone' &&
+    document.querySelectorAll('#viewer .review-no').length === 2;
+});
+ok(await both(), 'Overlapping reviews highlight the original text, including a partial word');
+await page.click('#notes');
+const editor = await page.waitForSelector('#reviewList .review-comment');
+await editor.evaluate((field) => {
+  field.focus();
+  field.setSelectionRange(2, 5);
+  document.querySelector('#viewer .page[data-page-number="5"]').scrollIntoView();
+});
+ok(await waitFor(() => document.querySelector('#viewer .page[data-page-number="5"] .textLayer span') &&
+  !document.querySelector('#viewer .page[data-page-number="1"] .textLayer')), 'Scrolling evicts the first text layer');
+await page.evaluate(() => document.querySelector('#viewer .page[data-page-number="1"]').scrollIntoView());
+ok(await both(), 'Returning restores both exact highlights and one badge each');
+ok(await editor.evaluate((field) => field === document.activeElement && field.value === 'Please check' &&
+  field.selectionStart === 2 && field.selectionEnd === 5), 'New PDF layers keep the same editor, focus, text and selection');
+await page.click('#notes');
+await page.keyboard.press('Control+f');
+await page.fill('#findInput', 'line 1 stone');
+ok(await waitFor(() => document.querySelector('#viewer .highlight.selected')) && await both(),
+  'Find keeps overlapping reviews on the same words as its selected hit');
+await page.keyboard.press('Escape');
+ok(await waitFor(() => !document.querySelector('#viewer .highlight')) && await both(),
+  'Closing Find leaves the highlights and exactly one badge per review');
+await setReviews([]);
+ok(await waitFor(() => !document.querySelector('#viewer [data-review-id]')), 'Removing both reviews clears the restored page');
+
 const second = book(5);
 second[0][3] = 'Page 1 line 4 harbour stone and more text';
 second[3][9] = 'Page 4 line 10 entirely new words here';

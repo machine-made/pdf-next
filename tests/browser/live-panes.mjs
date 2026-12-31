@@ -61,6 +61,7 @@ pdfNow = 'dense';
 await changed('/d/live.pdf', 50);
 ok(await waitFor((sel) => document.querySelector(`${sel} .pane-pdf .textLayer`)?.textContent.includes('Scroll render'), pane('/d/live.pdf')),
   'The PDF pane re-renders when its file changes');
+ok(!await page.$(`${pane('/d/live.pdf')} .pane-pdf [data-review-id]`), 'A replaced PDF in a read-only pane drops its obsolete review');
 ok(await livePath() === '/d/a.md', 'The live pane stays where it was');
 const scroller = `${pane('/d/live.pdf')} .pane-pdf`;
 const room = await page.$eval(scroller, (s) => s.scrollHeight - s.clientHeight);
@@ -70,6 +71,9 @@ pdfNow = 'hello';
 await changed('/d/live.pdf', 51);
 ok(await waitFor((sel) => document.querySelector(`${sel} .pane-pdf .textLayer`)?.textContent.includes('smoke test'), pane('/d/live.pdf')),
   'It reloads again on the next change');
+ok(await waitFor((sel) => document.querySelectorAll(sel + ' .pane-pdf .review-no').length === 1 &&
+  document.querySelector(sel + ' .pane-pdf review-q')?.textContent === 'smoke test', pane('/d/live.pdf')),
+  'Restoring the original quote brings back its highlight and one badge');
 const top = await page.$eval(scroller, (s) => s.scrollTop);
 ok(room > 150 && Math.abs(top - 150) < 2, `Its scroll survives the reload (${top} of ${room})`);
 const docs = await page.evaluate(() => window.__docs);
