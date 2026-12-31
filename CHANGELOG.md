@@ -3,7 +3,7 @@
 ## 0.20.0
 
 - Improved **long-document review** in this major update so you can start a comment, jump across a PDF and come back to the exact words you were editing.
-- Improved **page jumps** by keeping the review list in place as new pages appear. In a Chromium test with 400 pages and 120 comments, the median wait fell **57%, from 126 ms to 55 ms**.
+- Improved **page jumps** by keeping the review list in place, cutting the median wait **57% (126 ms to 55 ms)** in a Chromium test with 400 pages and 120 comments.
 - Fixed a memory leak in long PDFs that left 1,620 text fragments behind after 72 page jumps in our test, bringing that count to **zero**.
 - Fixed overlapping highlights disappearing when you searched for the same words, closed Find or returned to a page.
 - Improved recovery from an unreadable page by resuming the search for quotes there without rereading earlier pages.
