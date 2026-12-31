@@ -2,27 +2,28 @@
 
 ## 0.20.0
 
-- Fixed a memory leak in long PDFs, cutting the number of text fragments left behind after 72 jumps in our 400-page test from 1,620 to zero.
-- Improved scrolling in heavily reviewed PDFs by drawing marks only on the page that just appeared.
-- Improved recovery when a PDF page fails to load by resuming the search for review quotes at that page.
-- Improved split view so each PDF can load independently and one document cannot use up the other’s decoding allowance.
-- Fixed the comment editor losing focus or your text selection when another page finished loading.
-- Fixed overlapping highlights disappearing when you searched for the same words or returned to a page.
+- Improved **long-document review** in this major update so you can start a comment, jump across a PDF and come back to the exact words you were editing.
+- Improved **page jumps** by keeping the review list in place as new pages appear. In a Chromium test with 400 pages and 120 comments, the median wait fell **57%, from 126 ms to 55 ms**.
+- Fixed a memory leak in long PDFs that left 1,620 text fragments behind after 72 page jumps in our test, bringing that count to **zero**.
+- Fixed overlapping highlights disappearing when you searched for the same words, closed Find or returned to a page.
+- Improved recovery from an unreadable page by resuming the search for quotes there without rereading earlier pages.
 - Fixed a temporary read error during a rebuild hiding highlights even when the quoted text was still there.
-- Improved the review card on small screens so you can scroll through a long quote with the comment, Save and Cancel still in reach.
-- Added Warp and STIX Two Text for reading Markdown and Intel One Mono for code.
-- Added live samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il` as you choose a font.
-- Changed the bundled fonts to include the final Weft, Sans, Heddle and Warp from machine-made Type 0.5.0 and refreshed 16 other families.
-- Improved Markdown startup by waiting until you open a PDF to start its worker and loading syntax highlighting only for code with a language tag.
-- Improved split view with a clearer active tab and keyboard focus so you can see which pane will receive your next command.
+- Improved **split view** so two PDFs can load independently, each with its own memory allowance for decoding.
+- Improved the active tab and keyboard focus indicators so you can see which pane will receive your next command.
+- Improved the review card on small screens so you can scroll through a long quote with your comment, Save and Cancel still in reach.
+- Added **Warp** and **STIX Two Text** for reading Markdown and **Intel One Mono** for code.
+- Added live font samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il`.
+- Changed Weft, Sans, Heddle and Warp to the final **machine-made Type 0.5.0** fonts and refreshed 16 other families.
+- Improved Markdown startup by loading syntax highlighting only for code with a language tag and starting the PDF worker only when you open a PDF.
+- Fixed TeX comments before or after an equation hiding its number and breaking references to it.
+- Fixed equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
+- Fixed mismatched equation and matrix boundaries silently turning into a different formula.
 - Added a brief check mark after a manual reload while keeping automatic refreshes quiet.
 - Fixed an old PDF rendering error staying on screen after a successful reload.
-- Changed the viewer to PDF.js 6.5.438 with sharper crops at high zoom and limits on memory used to decode large images.
-- Fixed Markdown equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
-- Fixed mismatched equation and matrix boundaries silently turning into a different formula.
-- Fixed TeX comments before or after an equation hiding its number and breaking references to it.
+- Changed the renderer to **PDF.js 6.5.438** with sharper crops at high zoom and limits on memory used to decode large images.
 - Improved PDF size reduction by checking how large compressed data will get before running the optimizer.
-- Removed the unused PDF scripting engine and viewer icons from the app.
+- Changed Windows setup to check whether the exact copy of pdf-next being updated or removed is running.
+- Removed the unused PDF scripting engine and unused viewer icons from the app.
 
 ## 0.19.3
 

@@ -16,6 +16,39 @@ It opens PDFs, Markdown and images (`.png`, `.jpg`, `.webp`, `.avif`) on Windows
 Linux. It is the desktop sibling of [vscode-pdf Next](https://github.com/machine-made/vscode-pdf-next)
 and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.5.438`) in a worker thread.
 
+## Reading and review
+
+**pdf-next 0.20.0 · Reading is a major update for anyone who reviews long documents.**
+Start a comment on a figure, jump to the appendix to check a number, then come back.
+Your draft, cursor and selection stay in place. Search for a highlighted phrase and
+both the search result and the review remain visible.
+
+In a Chromium test with 400 pages and 120 comments, **median page-jump time
+fell 57%, from 126 ms to 55 ms**. The review list stays in place while pdf-next
+draws the marks on each new page. Two PDFs in split view can load independently.
+
+Markdown opens with less work up front. Try Warp or STIX Two Text for prose and
+Intel One Mono for code, with live samples in Settings. The new equation renderer
+keeps labels and references linked even when TeX comments surround a formula.
+
+<details>
+<summary>How we measured page jumps and memory</summary>
+
+We used the same synthetic PDF, open Review panel and Linux Chromium browser
+with the test backend. We alternated five runs each of 0.19.3 and 0.20.0.
+Each run made 18 jumps and timed the last 16, from scrolling to the next frame
+after the destination had a canvas, text and any expected review mark. The
+medians cover 80 jumps per version. They measure navigation after indexing,
+excluding startup and file loading.
+
+A separate test compared PDF.js 6.5.438 before and after the page cleanup fix.
+After 72 jumps and garbage collection, the viewer retained text from 135
+discarded pages before the fix and none afterward. The count fell from 1,620
+detached text spans to zero. The PDF, its search index and visible pages still
+use memory.
+
+</details>
+
 ## A quick tour
 
 ### It follows your file
