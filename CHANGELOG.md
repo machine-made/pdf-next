@@ -2,8 +2,9 @@
 
 ## 0.20.0
 
-- Improved **long-document review** in this major update so you can start a comment, jump across a PDF and come back to the exact words you were editing.
+- Improved **long-document review** in this major update so you can edit a comment, scroll to the appendix and come back to the exact words you selected.
 - Improved **page jumps** by keeping the review list in place, cutting the median wait **57% (126 ms to 55 ms)** in a Chromium test with 400 pages and 120 comments.
+- Fixed page controls discarding a review when you picked a request button or chose an action without typing a comment.
 - Fixed a memory leak in long PDFs that left 1,620 text fragments behind after 72 page jumps in our test, bringing that count to **zero**.
 - Fixed overlapping highlights disappearing when you searched for the same words, closed Find or returned to a page.
 - Improved recovery from an unreadable page by resuming the search for quotes there without rereading earlier pages.
@@ -15,7 +16,7 @@
 - Added live font samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il`.
 - Changed Weft, Sans, Heddle and Warp to the final **machine-made Type 0.5.0** fonts and refreshed 16 other families.
 - Improved Markdown startup by loading syntax highlighting only for code with a language tag and starting the PDF worker only when you open a PDF.
-- Fixed missing equation numbers and broken references when a TeX macro definition precedes an equation or comments surround it.
+- Fixed missing equation numbers and broken references when TeX comments or macro definitions surround an equation, even when a macro contains another equation.
 - Fixed inline fractions pulling neighboring terms into the numerator or denominator.
 - Fixed equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
 - Fixed mismatched equation and matrix boundaries silently turning into a different formula.
