@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { EventEmitter } from 'node:events';
 import './check_pdf_stream_limits.mjs';
 import { REQUEST_GROUPS, REVIEW_REQUESTS, reviewRequests, requestsLabel, toggleRequest } from '../src/review-requests.mjs';
-import { findAllSpans, findNormalizedSpan, normalizeReviewText, reviewLabel, resolveReviewAnchor, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor, resolveMarkdownReview, selectionContext, madeOnOlderVersion, contextAt, ACTION_LABELS, REVIEW_ACTIONS, REVIEW_STATUSES } from '../src/review-label.mjs';
+import { findAllSpans, findNormalizedSpan, normalizeReviewText, reviewLabel, pdfReviewIndex, resolveReviewAnchor, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor, resolveMarkdownReview, selectionContext, madeOnOlderVersion, contextAt, ACTION_LABELS, REVIEW_ACTIONS, REVIEW_STATUSES } from '../src/review-label.mjs';
 import { paginate, validPageView } from '../src/md-pages.mjs';
 import { blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from '../src/md-edit.mjs';
 import { CARET_MESSAGES, backspaceEdit, continuesTyping, forwardDeleteEdit, insertEdit, nodeAtOffset, offsetInText, relocate } from '../src/caret-edit.mjs';
@@ -452,7 +452,7 @@ function appFunction(name, next, context, source = app) {
     state, ui: { markdown: {}, markdownRaw: {}, markdownStage: stage }, markFigures() {},
     releaseDocument: async () => {},
     invoke: async () => ({ html: '<p>new</p>', raw: 'new' }),
-    embedMarkdownImages() {}, colourCode() {},
+    embedMarkdownImages() {}, codeFor: () => null,
     setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {}, restoreMarkdownCaret() {},
     markdownBlocks: () => texts.map((text) => ({ text })),
     changedIndices: diff,
@@ -819,7 +819,7 @@ for (const kind of ['markdown', 'pdf']) {
     state, ui: { markdown: article, markdownRaw: {}, markdownStage: { scrollHeight: 1000 } },
     releaseDocument: async () => {},
     invoke: async () => ({ html: '<p>new</p>', raw: 'new', digest: 'sha256:aa' }),
-    embedMarkdownImages() {}, colourCode() {}, setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {},
+    embedMarkdownImages() {}, codeFor: () => null, setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {},
     restoreMarkdownCaret() {},
     markdownBlocks: () => [], changedIndices() {}, highlightChangedBlocks() {},
     MARKDOWN_WINDOW_WIDTH: 780,
@@ -1323,15 +1323,15 @@ for (const pauseAt of ['save', 'close']) {
     state,
     pdfPaintSerial: 0,
     reviewStateKey: (path, id) => `${path}\u0000${id}`,
-    pdfDocumentDigest: async () => 'sha256:test',
+    pdfDocumentDigest() { assert.fail('A text-only review needs no PDF bytes.'); },
     reviewAction,
     reviewStatus,
     resolveReviewAnchor,
     renderReviewList() {},
     pdfViewer: { pagesCount: 3 },
-    pdfReviewTextPages: async () => [
+    pdfReviewIndex: async () => (review) => resolveReviewAnchor([
       { page: 1, text: 'quote' }, { page: 2, text: 'other' }, { page: 3, text: 'else' },
-    ],
+    ], review.quote, review.anchor),
     ui: { viewer: {
       querySelectorAll: () => [],
       querySelector: () => {
@@ -1345,21 +1345,55 @@ for (const pauseAt of ['save', 'close']) {
   assert.equal(visited, 1, 'The stored end page cannot expand work beyond its unique text match.');
 }
 
+// Concurrent paints share extraction. Review records and document revisions
+// are independent cache keys, even when a review keeps its id.
+{
+  let reads = 0;
+  const pdf = { numPages: 2, getPage: (page) => ({
+    getTextContent() {
+      reads += 1;
+      return { items: [{ str: page === 1 ? 'One' : 'Two' }, {}, { str: '   WORDS' }] };
+    },
+  }) };
+  const [locate, again] = await Promise.all([pdfReviewIndex(pdf), pdfReviewIndex(pdf)]);
+  assert.equal(reads, 2);
+  const review = { id: 'r1', quote: 'two words' };
+  assert.equal(locate(review).page, 2);
+  assert.equal(again(review), locate(review));
+  assert.equal(locate({ ...review, quote: 'one words' }).page, 1);
+  assert.equal((await pdfReviewIndex({ ...pdf, numPages: 1 }))(review).status, 'unlocated');
+  const retry = { numPages: 1, getPage() { throw new Error('read failed'); } };
+  assert.equal(await pdfReviewIndex(retry), null);
+  retry.getPage = pdf.getPage;
+  assert.equal((await pdfReviewIndex(retry))({ quote: 'one words' }).page, 1);
+}
+
 // Removing the last review clears old marks without reading the entire PDF.
 {
   const state = { file: { kind: 'pdf' }, reviews: [], reviewLocations: new Map([['r1', 'found']]) };
   const calls = [];
+  const markedPage = { querySelector: () => ({}) };
+  const mark = { closest: () => markedPage };
   const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
     state, pdfPaintSerial: 0,
     pdfDocumentDigest() { calls.push('digest'); },
-    pdfReviewTextPages() { calls.push('extract'); return []; },
-    ui: { viewer: { querySelectorAll: () => [{ querySelector: () => ({}) }] } },
+    pdfReviewIndex() { calls.push('extract'); return null; },
+    ui: { viewer: { querySelectorAll(selector) {
+      assert.notEqual(selector, '.page', 'Never sweep all page placeholders to remove a review.');
+      return [mark, mark, mark];
+    } } },
     clearReviewBadges() { calls.push('badges'); },
     clearReviewTint() { calls.push('tint'); },
     unwrapReviewMarks() { calls.push('marks'); },
   });
   await paint();
   assert.deepEqual(calls, ['badges', 'tint', 'marks']);
+  assert.equal(state.reviewLocations.size, 0);
+  calls.length = 0;
+  state.reviews = [{ quote: 'other text' }];
+  state.reviewLocations.set('r2', 'located');
+  await paint();
+  assert.deepEqual(calls, ['extract', 'badges', 'tint', 'marks'], 'Failed extraction clears obsolete marks.');
   assert.equal(state.reviewLocations.size, 0);
 }
 
@@ -1468,7 +1502,7 @@ assert.match(app, /enableOptimizedPartialRendering: true/,
   'High-density detail rendering must skip drawing operations outside the visible crop.');
 assert.match(
   app,
-  /const pdfWorker = new PDFWorker\(\);[\s\S]*?worker: pdfWorker,/,
+  /pdfWorker \?\?= new PDFWorker\(\);[\s\S]*?worker: pdfWorker,/,
   'One shared worker: getDocument would otherwise spawn a thread per reload.',
 );
 assert.match(
@@ -2151,6 +2185,15 @@ assert.match(
   /<link rel="stylesheet" href="\.\/vendor\/math-core\/mathmlfixes\.css" \/>/,
   'The math stylesheet (equation fixes for MathML) must be linked.',
 );
+{
+  const dir = 'src/vendor/machine-made-type';
+  const list = await readFile(dir + '/VERSION', 'utf8');
+  const hashes = [...list.matchAll(/^  ([0-9a-f]{64})  (\S+)$/gm)];
+  assert.deepEqual(hashes.map((m) => m[2]).sort(), (await readdir(dir)).filter((name) => name !== 'VERSION').sort());
+  for (const [, hash, file] of hashes) {
+    assert.equal(createHash('sha256').update(await readFile(dir + '/' + file)).digest('hex'), hash, file);
+  }
+}
 for (const file of [
   'math-core/mathmlfixes.css',
   'math-core/NewCMMath-Book.woff2',
@@ -2559,7 +2602,7 @@ assert.notEqual(reviewStateKey('a.pdf', 'r1'), reviewStateKey('b.pdf', 'r1'),
 }
 {
   // PDF.js 6.3.289 text items for a pdflatex page with \emph{non}linear and
-  // $u_\tau$, joined with spaces as pdfReviewTextPages joins them.
+  // $u_\tau$, joined with spaces as the PDF index joins them.
   const items = ['The', ' ', 'non', 'linear term dominates when the friction velocity', ' ', 'u', 'τ',
     ' ', 'grows large. We', 'measure the Reynolds number', ' ', 'Re', 'τ', ' ', '= 180 in the channel.', '1'];
   const pages = [{ page: 1, text: items.join(' ') }];
@@ -3056,8 +3099,8 @@ for (const source of [
     run(probe);
     assert.notEqual(probe.html, null, `${lang(tag)} must reach a registered grammar.`);
   }
-  assert.match(app, /^import \{ colourCode \} from '\.\/code-colour\.mjs';$/m);
-  assert.match(app, /embedMarkdownImages\(ui\.markdown, file\.revision\);\n\s+colourCode\(ui\.markdown\);/,
+  assert.match(app, /html\.includes\('class="language-'\) \? import\('\.\/code-colour\.mjs'\) : null/);
+  assert.match(app, /embedMarkdownImages\(ui\.markdown, file\.revision\);\n\s+code\?\.colourCode\(ui\.markdown\);/,
     'Colour runs on the fresh article, before anything reads its blocks or paginates it.');
   assert.doesNotMatch(app, /colourCode\(ui\.markdownRaw\)/, 'Raw mode is never coloured.');
 
@@ -3613,7 +3656,7 @@ assert.match(page, /<script src="\.\/vendor\/dockview\/dockview-core\.min\.noSty
   // whenever a copy leaves its pane; review marks; a drag that goes on live.
   const viewers = await readFile('src/pane-viewers.mjs', 'utf8');
   assert.match(app, /const paneViewers = createPaneViewers\(\{\s*load: loadPdf,/, 'Pane viewers load through the app loader.');
-  assert.match(app, /function loadPdf\(url\) \{\s*return getDocument\(\{[\s\S]*?worker: pdfWorker,/, 'Pane viewers share the one worker.');
+  assert.match(app, /function loadPdf\(url\) \{\s*pdfWorker \?\?= new PDFWorker\(\);\s*return getDocument\(\{[\s\S]*?worker: pdfWorker,/, 'Pane viewers share the one worker.');
   assert.match(viewers, /dispose\(\) \{[\s\S]*?setDocument\(null\)[\s\S]*?abort\.abort\(\);[\s\S]*?task\?\.destroy\(\)/,
     'A pane viewer drops its pages, its listeners and its document.');
   assert.match(viewers, /viewer\.setDocument\(pdf\);\s*changes\?\.load\(pdf, path\);\s*void previous\?\.destroy\(\);/, 'A pane reload destroys the document it replaces.');
@@ -3984,6 +4027,12 @@ await access('tests/browser/run.mjs');
 // 0.18: what a rebuild changed, colours that survive Night, panes that fill the window.
 {
   const colours = await readFile('src/page-colors.mjs', 'utf8');
+  const { pageText, sourcePosition } = await import('../src/pdf-changes.mjs');
+  const items = ['', ' A\t  B\n', '', ' \u00a0', '𐐀c', '\r\fd  '];
+  assert.equal(pageText(items), 'A B 𐐀c d');
+  assert.equal(pageText([' ', '\n']), '');
+  const position = sourcePosition(items);
+  assert.deepEqual([0, 0, 2, 4, 6, 8].map(position), [[1, 1], [1, 1], [1, 5], [4, 0], [4, 2], [5, 2]]);
   const changes = await readFile('src/pdf-changes.mjs', 'utf8');
   const panesSource = await readFile('src/panes.mjs', 'utf8');
   assert.doesNotMatch(app, /pageColors/, 'Every webview draws plain pages; pdf-next recolours them itself.');

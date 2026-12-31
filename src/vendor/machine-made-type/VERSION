@@ -1,20 +1,17 @@
 machine-made Weft, Sans and Heddle (variable WOFF2), Warp (static WOFF2).
 SIL Open Font License 1.1. Unmodified webfonts. Trailing spaces stripped from licence text.
 Source: https://github.com/machine-made/type, fonts/*/webfonts/
-  Weft weft-v0.3.0 53fd2ba28b52a0239a5f633f430d5f8ae2a8f470
-  Sans sans-v0.2.0 2617bef5e1ed38f4631373c0980d6c188b1bf4b7
-  Heddle heddle-v0.2.0 cef7f8920a98264e4def18d2ea8f8696581180ef
-  Warp warp-v0.3.0 1b51bcbf42207e70c205646994a662f45a94fa77
-Update with: tools/update_mm_fonts.sh <type checkout>
+Release: v0.5.0 7149b71747a273906751bb8532305c2c82b4be87
+Update with: tools/update_mm_fonts.sh <type checkout> v0.5.0
 SHA-256:
-  3f7d0bde0d436dc800abc9b9c760938f38f19c627cc3378bb199032c3a6ec0e1  MachineMadeHeddle-Variable.woff2
-  49ae71069a4656b7d3f024e5bf63e65975971c6a191131ede720627069a9ba8e  MachineMadeSans-Italic-Variable.woff2
-  8ec52cf1b8a799dcda3aab4cf967d681cbd8bffd3f4cb581ed4e5ffa72e0864e  MachineMadeSans-Variable.woff2
-  025114fdf717d23ab4b0e8fd05c154f85fc5cf906f472ef1a2b4533c7d23c3b6  MachineMadeWarp-Bold.woff2
-  06565adcf513ea7f604e285ba81bebdc262d98e587ce014ac5cbc1fdb1e020b6  MachineMadeWarp-BoldItalic.woff2
-  a94dd01edf9bee651481db006d91bedf53f7f67486e5b06f7db92c791c3f7742  MachineMadeWarp-Italic.woff2
-  160cfdeaa43e7742da97e1aaba2b3f10ae8fa4cd8b3bb762441d2a41a38c2420  MachineMadeWarp-Regular.woff2
-  477fe956bccaf3edaacb684125df7fe97275975d6a5405aeb7ffab8e46c0af1d  MachineMadeWeft-Variable.woff2
+  9931e01a91be187016f529fd756a3e6ffbdc9ea3a406227ba02e5a5672dbde78  MachineMadeHeddle-Variable.woff2
+  e55a8924fab061ea1320a7a8ab02f4e7204d09d35d28e903376033870d49a057  MachineMadeSans-Italic-Variable.woff2
+  25045602b8ad31bcccd0e5f0f1b148af91dd32bef33e3b869e47d84da0bf8c0c  MachineMadeSans-Variable.woff2
+  6eb0a493fd57c25cc8dbb343e3a99cd9a9e6e28fe98bb7e82c7ea933cd4d8004  MachineMadeWarp-Bold.woff2
+  1716c4499f480261d1d3398938760c3c9ba88514b70c2a286a9cf42998436f60  MachineMadeWarp-BoldItalic.woff2
+  28cb9ab47debcd26e2086a8e29e942845a7e2d6199d370cf4de074c4e088ff56  MachineMadeWarp-Italic.woff2
+  c069b4a1006557e4e9a3877eae5cbe47aec71bcdd10907f8df0c24d5d9883389  MachineMadeWarp-Regular.woff2
+  391813b8f5282fb5cf97c328a3107acd7d4d455086b1642b076fe4076ca7bb22  MachineMadeWeft-Variable.woff2
   cbdb7b64936a7fa6407380df383a2053d59824c112e9b4cbdc9382a38e0871aa  OFL-Heddle.txt
   a3f4185d1b424647e5322a1048828881a390de507760a465e56adc11b05ee0fd  OFL-Sans.txt
   89cc7d7cf312b06c3404c699af732c8b4f4c42498a52c44f94f31defa9f5d1d6  OFL-Warp.txt

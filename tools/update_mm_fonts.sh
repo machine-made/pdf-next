@@ -1,9 +1,10 @@
 #!/bin/sh
-# Use the released family tags, or a single release tag for all four fonts.
+# Refresh all four families from one Type release.
 set -eu
 export LC_ALL=C
 repo=${1:?usage: tools/update_mm_fonts.sh <type checkout> [release tag]}
-tag=${2:-}
+tag=${2:-v0.5.0}
+commit=$(git -C "$repo" rev-parse --verify "refs/tags/$tag^{commit}")
 out=src/vendor/machine-made-type
 tmp=$(mktemp -d src/vendor/.mm-type-XXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,12 +16,9 @@ copy() {
   echo "machine-made Weft, Sans and Heddle (variable WOFF2), Warp (static WOFF2)."
   echo "SIL Open Font License 1.1. Unmodified webfonts. Trailing spaces stripped from licence text."
   echo "Source: https://github.com/machine-made/type, fonts/*/webfonts/"
-  for item in Weft:0.3.0 Sans:0.2.0 Heddle:0.2.0 Warp:0.3.0; do
-    name=${item%:*}
+  echo "Release: $tag $commit"
+  for name in Weft Sans Heddle Warp; do
     family=$(printf %s "$name" | tr A-Z a-z)
-    ref=${tag:-$family-v${item#*:}}
-    commit=$(git -C "$repo" rev-parse --verify "refs/tags/$ref^{commit}")
-    echo "  $name $ref $commit"
     git -C "$repo" show "$commit:$family/OFL.txt" > "$tmp/OFL.txt"
     sed 's/[[:space:]]*$//' "$tmp/OFL.txt" > "$tmp/fonts/OFL-$name.txt"
     case "$name" in
@@ -30,7 +28,7 @@ copy() {
       Warp) for face in Regular Italic Bold BoldItalic; do copy "-$face" "-$face"; done ;;
     esac
   done
-  echo "Update with: tools/update_mm_fonts.sh <type checkout>${tag:+ $tag}"
+  echo "Update with: tools/update_mm_fonts.sh <type checkout> $tag"
   echo "SHA-256:"
   (cd "$tmp/fonts" && sha256sum ./*.woff2 ./OFL-*.txt | sed 's|  \./|  |; s/^/  /')
 } > "$tmp/fonts/VERSION"

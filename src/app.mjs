@@ -6,13 +6,12 @@ import { bootIsFine, failures, mark } from './smoke.mjs';
 import { createPanes, snapshotOfStage } from './panes.mjs';
 import { createPaneViewers, imagePane, paintMarkdownCopy } from './pane-viewers.mjs';
 import { REQUEST_GROUPS, reviewRequests, requestsLabel, toggleRequest } from './review-requests.mjs';
-import { ACTION_LABELS, REVIEW_ACTIONS, contextAt, findAllSpans, madeOnOlderVersion, findNormalizedSpan, normalizeReviewText, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewLabel, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor } from './review-label.mjs';
+import { ACTION_LABELS, REVIEW_ACTIONS, contextAt, findAllSpans, madeOnOlderVersion, findNormalizedSpan, normalizeReviewText, pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewLabel, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor } from './review-label.mjs';
 import { mapCollapsedIndex, reconcilePendingComment, reconcilePendingComments } from './review-sync.mjs';
 import { watchPdfRendering } from './pdf-rendering.mjs';
 import { paginate, validPageView } from './md-pages.mjs';
 import { FORMAT_LABELS, blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from './md-edit.mjs';
 import { CARET_MESSAGES, backspaceEdit, continuesTyping, forwardDeleteEdit, insertEdit, nodeAtOffset, offsetInText, relocate } from './caret-edit.mjs';
-import { colourCode } from './code-colour.mjs';
 import { createPalette, isTextField, selectChoices } from './palette.mjs';
 import { createNavigator } from './navigate.mjs';
 import { createFocusMode, isFullscreen, setFullscreen, wirePopover } from './quiet.mjs';
@@ -288,11 +287,7 @@ const panes = createPanes({
   },
 });
 
-// One worker for the life of the process. getDocument would otherwise spawn a
-// fresh one per load — a whole thread plus a 1.2 MB module compile on every
-// rebuild — and passing it explicitly means loadingTask.destroy() tears down the
-// document without terminating the worker, keeping fonts and cmaps warm.
-const pdfWorker = new PDFWorker();
+let pdfWorker;
 
 const eventBus = new EventBus();
 const linkService = new PDFLinkService({ eventBus });
@@ -704,7 +699,6 @@ async function releaseDocument() {
   state.task = null;
   state.document = null;
   pdfDigestDocument = pdfDigestPromise = null;
-  pdfReviewTextDocument = pdfReviewTextPagesPromise = null;
   if (!task) {
     return;
   }
@@ -1359,12 +1353,19 @@ function markFigures(root) {
   }
 }
 
+// Load the grammars only for language-tagged fences. Decide before replacing
+// the DOM so a newer file can still cancel this render.
+function codeFor(html) {
+  return html.includes('class="language-') ? import('./code-colour.mjs') : null;
+}
+
 /// The HTML arrives already sanitized — ammonia ran on the Rust side — so
 /// assigning innerHTML here does not hand the document a script surface, and
 /// the CSP forbids inline script besides.
 async function showMarkdown(file, view, generation, fit, place = null) {
   await releaseDocument();
   const doc = await invoke('read_markdown', { path: file.path });
+  const code = await codeFor(doc.html);
   if (state.generation !== generation) {
     return;
   }
@@ -1372,7 +1373,7 @@ async function showMarkdown(file, view, generation, fit, place = null) {
   state.restoringMarkdownView = view || place || null;
   ui.markdown.innerHTML = doc.html;
   embedMarkdownImages(ui.markdown, file.revision);
-  colourCode(ui.markdown);
+  code?.colourCode(ui.markdown);
   markFigures(ui.markdown);
   ui.markdownRaw.textContent = doc.raw;
   state.markdownDigest = doc.digest;
@@ -1736,6 +1737,7 @@ async function showPdf(file, view, generation, place = null) {
 }
 
 function loadPdf(url) {
+  pdfWorker ??= new PDFWorker();
   return getDocument({
     url,
     // Reuse the one worker; without this every reload starts a new thread.
@@ -2429,6 +2431,7 @@ async function fillPane(path, revision = 0) {
   if (tab.kind === 'markdown') {
     try {
       const [doc, reviews] = await Promise.all([invoke('read_markdown', { path }), paneReviews(path)]);
+      const code = await codeFor(doc.html);
       if (!panes.has(path) || path === panes.livePath) return;
       if (!snapshot?.querySelector('article#markdown')) {
         snapshot = snapshotOfStage({
@@ -2444,7 +2447,7 @@ async function fillPane(path, revision = 0) {
       article.hidden = false;
       article.innerHTML = doc.html;
       embedMarkdownImages(article, revision);
-      colourCode(article);
+      code?.colourCode(article);
       markFigures(article);
       paintMarkdownCopy(article, reviews, { collect: collectTextParts, wrap: wrapSpanParts });
       markMarkdownCopy(article);
@@ -5659,8 +5662,6 @@ function scheduleReviewHeal(heals) {
   }, 400);
 }
 
-let pdfReviewTextDocument = null;
-let pdfReviewTextPagesPromise = null;
 let pdfDigestDocument = null;
 let pdfDigestPromise = null;
 let pdfPaintSerial = 0;
@@ -5686,27 +5687,6 @@ async function pdfDocumentDigest(pdf = state.document) {
   }
 }
 
-async function pdfReviewTextPages() {
-  const pdf = state.document;
-  if (!pdf) return [];
-  if (pdfReviewTextDocument === pdf && pdfReviewTextPagesPromise) return pdfReviewTextPagesPromise;
-  pdfReviewTextDocument = pdf;
-  pdfReviewTextPagesPromise = (async () => {
-    const pages = [];
-    for (let number = 1; number <= pdf.numPages; number += 1) {
-      const page = await pdf.getPage(number);
-      const content = await page.getTextContent();
-      pages.push({
-        page: number,
-        text: content.items.map((item) => item.str || '').join(' '),
-      });
-      if (pdf !== state.document) return [];
-    }
-    return pages;
-  })().catch(() => []);
-  return pdfReviewTextPagesPromise;
-}
-
 function placePdfBadgeAtPosition(page, review, position) {
   const pageView = pdfViewer.getPageView(position.page - 1);
   if (!pageView?.viewport) return;
@@ -5730,25 +5710,30 @@ async function paintPdfMarks() {
   // An empty store needs no file digest or full-document text extraction.
   // Still remove old marks when the last review was deleted.
   let digest;
-  let textPages;
+  let locate;
   if (state.reviews.length) {
     try {
-      [digest, textPages] = await Promise.all([pdfDocumentDigest(pdf), pdfReviewTextPages()]);
+      const needsDigest = state.reviews.some(({ anchor }) => anchor?.position && anchor.documentRevision != null);
+      [digest, locate] = await Promise.all([needsDigest && pdfDocumentDigest(pdf), pdfReviewIndex(pdf)]);
     } catch {
       return;
     }
   }
   if (serial !== pdfPaintSerial || pdf !== state.document || generation !== state.generation || state.file?.kind !== 'pdf') return;
-  for (const page of ui.viewer.querySelectorAll('.page')) {
+  // A long PDF has a placeholder for every page. Only clean pages that
+  // still carry a badge or highlight, including badges without a text layer.
+  const marked = ui.viewer.querySelectorAll('.review-no, review-q, .review-page');
+  const pages = new Set(Array.from(marked, (node) => node.closest('.page')));
+  for (const page of pages) {
+    if (!page) continue;
     clearReviewBadges(page);
     clearReviewTint(page);
     unwrapReviewMarks(page.querySelector('.textLayer'));
   }
-  if (!textPages) {
+  if (!locate) {
     state.reviewLocations.clear();
     return;
   }
-  if (!textPages.length) return;
   const locationUpdates = new Map();
   for (const review of state.reviews) {
     const start = review.at?.page;
@@ -5757,7 +5742,7 @@ async function paintPdfMarks() {
       locationUpdates.set(reviewStateKey(state.file.path, review.id), 'preserved');
       continue;
     }
-    const resolved = resolveReviewAnchor(textPages, review.quote, anchor);
+    const resolved = locate(review);
     if (resolved.status !== 'located' && resolved.status !== 'changed') {
       const position = anchor.position;
       const sameRevision = anchor.documentRevision != null && anchor.documentRevision === digest;

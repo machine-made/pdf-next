@@ -4,7 +4,7 @@
 /// A PDF pane holds its own document, so a visible PDF pane costs what an
 /// open PDF costs; it is torn down when the pane stops showing the file.
 
-import { resolveMarkdownReview, resolveReviewAnchor, reviewAction, reviewColor, reviewStatus } from './review-label.mjs';
+import { pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, reviewAction, reviewColor, reviewStatus } from './review-label.mjs';
 
 const div = (className) => {
   const element = document.createElement('div');
@@ -165,14 +165,15 @@ export function paintMarkdownCopy(article, reviews, { collect, wrap }) {
   }
 }
 
-function paintPdfPage(page, number, textPages, reviews, { collect, wrap }) {
+function paintPdfPage(page, number, locate, reviews, { collect, wrap }) {
   const layer = page.querySelector('.textLayer');
   if (!layer) return;
   unwrap(page, 'review-q');
+  if (!locate) return;
   for (const review of reviews) {
     if (gone(review)) continue;
     const anchor = review.anchor || { position: review.at?.page ? { page: review.at.page } : null };
-    const found = resolveReviewAnchor(textPages, review.quote, anchor);
+    const found = locate(review);
     if (!located(found) || found.page !== number) continue;
     const { joined, parts } = collect(layer);
     const span = resolveReviewAnchor([{ page: number, text: joined }], review.quote, {
@@ -218,7 +219,6 @@ export function createPaneViewers({ load, makeViewer, EventBus, createChangeMark
     let source = null;
     let kept = view;
     let marks = reviews ?? [];
-    let texts = null;
     let serial = 0;
     let disposed = false;
 
@@ -233,29 +233,12 @@ export function createPaneViewers({ load, makeViewer, EventBus, createChangeMark
       container.scrollLeft = at?.left ?? 0;
     }
 
-    function pageTexts(pdf) {
-      if (texts?.pdf !== pdf) {
-        texts = {
-          pdf,
-          pages: (async () => {
-            const list = [];
-            for (let number = 1; number <= pdf.numPages; number += 1) {
-              const content = await (await pdf.getPage(number)).getTextContent();
-              list.push({ page: number, text: content.items.map((item) => item.str || '').join(' ') });
-            }
-            return list;
-          })().catch(() => []),
-        };
-      }
-      return texts.pages;
-    }
-
     async function paint(number) {
       const pdf = viewer?.pdfDocument;
       if (!pdf || !marks.length) return;
-      const list = await pageTexts(pdf);
+      const locate = await pdfReviewIndex(pdf);
       const page = pages.querySelector(`.page[data-page-number="${number}"]`);
-      if (pdf === viewer?.pdfDocument && page) paintPdfPage(page, number, list, marks, text);
+      if (pdf === viewer?.pdfDocument && page) paintPdfPage(page, number, locate, marks, text);
     }
 
     async function open(url) {
@@ -344,7 +327,6 @@ export function createPaneViewers({ load, makeViewer, EventBus, createChangeMark
         void task?.destroy();
         task = null;
         viewer = null;
-        texts = null;
         wrap.remove();
       },
     };

@@ -14,40 +14,25 @@ export const CHANGE_BUDGET = { pages: 500, ms: 20_000 };
 const FADE_MS = 3200;
 const MAX_BOXES = 400;
 
-/// A page's text items as one string, each whitespace run one space, items
-/// joined by a space; with `map`, where each character came from.
-export function flatten(items, map = false) {
-  let text = '';
-  let space = true;
-  const item = map ? [] : null;
-  const offset = map ? [] : null;
-  const push = (ch, i, j) => {
-    text += ch;
-    item?.push(i);
-    offset?.push(j);
+export function pageText(items) {
+  return items.join(' ').replace(/[ \n\t\r\u00a0\f]+/g, ' ').replace(/^ | $/g, '');
+}
+
+// changedSpans emits ordered ranges trimmed to non-space endpoints. Walk
+// the original words once, only on changed pages, without a map per character.
+// Both the diff and DOM offsets count UTF-16 code units.
+export function sourcePosition(items) {
+  const word = /[^ \n\t\r\u00a0\f]+/g;
+  let item = 0;
+  let end = -1;
+  return (at) => {
+    while (at >= end && item < items.length) {
+      const match = word.exec(items[item]);
+      if (match) end += 1 + match[0].length; // one separator before each word
+      else item += 1;
+    }
+    return [item, word.lastIndex - (end - at)];
   };
-  items.forEach((str, i) => {
-    for (let j = 0; j < str.length; j += 1) {
-      const ch = str[j];
-      if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r' || ch === ' ' || ch === '\f') {
-        if (!space) push(' ', i, j);
-        space = true;
-      } else {
-        push(ch, i, j);
-        space = false;
-      }
-    }
-    if (!space) {
-      push(' ', i, str.length);
-      space = true;
-    }
-  });
-  if (text.endsWith(' ')) {
-    text = text.slice(0, -1);
-    item?.pop();
-    offset?.pop();
-  }
-  return { text, item, offset };
 }
 
 /// The spans of `after` that are new against `before`, as [start, end)
@@ -143,14 +128,14 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     return last ? [last, last.length] : null;
   }
 
-  function boxes(view, entry, flat) {
+  function boxes(view, entry, position) {
     const { textDivs } = view._textHighlighter;
     const rects = [];
     for (const [start, end] of entry.spans) {
-      const first = textDivs[flat.item[start]];
-      const last = textDivs[flat.item[end - 1]];
-      const from = first && textNodeAt(first, flat.offset[start]);
-      const to = last && textNodeAt(last, flat.offset[end - 1] + 1);
+      const [first, fromOffset] = position(start);
+      const [last, toOffset] = position(end - 1);
+      const from = textDivs[first] && textNodeAt(textDivs[first], fromOffset);
+      const to = textDivs[last] && textNodeAt(textDivs[last], toOffset + 1);
       if (!from || !to) continue;
       const range = document.createRange();
       try {
@@ -191,9 +176,8 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     } else {
       const strs = view._textHighlighter?.textContentItemsStr;
       if (!strs) return;
-      const flat = flatten(strs, true);
-      if (flat.text !== entry.text) return;
-      for (const rect of boxes(view, entry, flat)) {
+      if (pageText(strs) !== entry.text) return;
+      for (const rect of boxes(view, entry, sourcePosition(strs))) {
         put(
           ((rect.left - page.left) / page.width) * 100,
           ((rect.top - page.top) / page.height) * 100,
@@ -215,10 +199,12 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     const strs = source._textHighlighter?.textContentItemsStr;
     if (!strs) return;
     if (!checked.has(pageNumber) || !current.has(pageNumber)) {
-      const flat = flatten(strs, true);
-      const top = source.div.getBoundingClientRect();
-      record(pageNumber, flat.text, (start) => {
-        const rect = source._textHighlighter.textDivs[flat.item[start]]?.getBoundingClientRect();
+      const position = sourcePosition(strs);
+      let top;
+      record(pageNumber, pageText(strs), (start) => {
+        top ??= source.div.getBoundingClientRect();
+        const [item] = position(start);
+        const rect = source._textHighlighter.textDivs[item]?.getBoundingClientRect();
         return rect && top.height ? Math.min(1, Math.max(0, (rect.top - top.top) / top.height)) : 0;
       });
     }
@@ -231,12 +217,15 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     const page = await document.getPage(number);
     const content = await page.getTextContent(textParams);
     const items = content.items.filter((item) => item.str !== undefined);
-    const viewport = page.getViewport({ scale: 1 });
-    const flat = flatten(items.map((item) => item.str), true);
+    const strs = items.map((item) => item.str);
+    const position = sourcePosition(strs);
+    let viewport;
     return {
-      text: flat.text,
+      text: pageText(strs),
       positions: (start) => {
-        const item = items[flat.item[start]];
+        viewport ??= page.getViewport({ scale: 1 });
+        const [index] = position(start);
+        const item = items[index];
         if (!item) return 0;
         const [, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
         return Math.min(1, Math.max(0, (y - (item.height || 0)) / viewport.height));
@@ -244,15 +233,12 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     };
   }
 
-  function order(count) {
-    const from = viewer()?.currentPageNumber || 1;
-    const list = [];
-    for (let step = 0; list.length < count; step += 1) {
-      if (from + step <= count) list.push(from + step);
-      if (step && from - step >= 1) list.push(from - step);
-      if (from + step > count && from - step < 1) break;
+  function* order(count) {
+    const from = Math.min(count, Math.max(1, viewer()?.currentPageNumber || 1));
+    for (let step = 0; step < count; step += 1) {
+      if (from + step <= count) yield from + step;
+      if (step && from - step >= 1) yield from - step;
     }
-    return list;
   }
 
   function runBackground() {

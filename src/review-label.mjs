@@ -216,6 +216,36 @@ function changedSpan(list, want, anchor) {
   return end > start ? { ...found, start, end } : null;
 }
 
+// Each PDF.js document represents one revision. Keep only normalized text
+// and cache matches by review record. A new store supplies new records.
+// The rendered layer supplies its own offsets when we paint the match.
+const pdfIndices = new WeakMap();
+
+export function pdfReviewIndex(pdf) {
+  if (!pdfIndices.has(pdf)) {
+    pdfIndices.set(pdf, buildPdfIndex(pdf).catch(() => {
+      pdfIndices.delete(pdf);
+      return null;
+    }));
+  }
+  return pdfIndices.get(pdf);
+}
+
+async function buildPdfIndex(pdf) {
+  const pages = [];
+  for (let page = 1; page <= pdf.numPages; page += 1) {
+    if (pdf.loadingTask?.destroyed) return null;
+    const content = await (await pdf.getPage(page)).getTextContent();
+    const text = normalizeReviewText(content.items.map((item) => item.str || '').join(' '));
+    pages.push({ page, text, source: null });
+  }
+  const matches = new WeakMap();
+  return (review) => {
+    if (!matches.has(review)) matches.set(review, resolveInPages(pages, review.quote, review.anchor));
+    return matches.get(review);
+  };
+}
+
 /// Locate a quote by exact text and captured context.
 ///
 /// A candidate whose saved context matches in full wins, as before. When the
@@ -227,13 +257,17 @@ function changedSpan(list, want, anchor) {
 /// the quote has no exact occurrence. When the quote itself is gone but its
 /// neighbours are not, the result is `changed`, spanning what stands between.
 export function resolveReviewAnchor(pages, quote, anchor = {}) {
-  const want = normalizeReviewText(quote);
   // `normalized` text is already lower-cased with single spaces: a caller that
   // matches many quotes in one long text need not rewrite it for each.
   const list = (Array.isArray(pages) ? pages : []).map((item) => ({
     page: Number(item?.page), text: item?.normalized ? item.text : normalizeReviewText(item?.text),
     source: item?.normalized ? null : String(item?.text || ''),
   })).filter((item) => Number.isInteger(item.page) && item.page > 0);
+  return resolveInPages(list, quote, anchor);
+}
+
+function resolveInPages(list, quote, anchor) {
+  const want = normalizeReviewText(quote);
   if (want.length < 2) return { status: 'unlocated' };
   const loose = !list.some((item) => item.text.includes(want));
   const squeeze = (value) => (loose ? value.replace(/ /g, '') : value);
@@ -251,7 +285,6 @@ export function resolveReviewAnchor(pages, quote, anchor = {}) {
   };
   let count = 0;
   let found = null;
-  let fullMatches = 0;
   let best = null;
   let bestScore = -1;
   let secondScore = -1;
@@ -259,7 +292,7 @@ export function resolveReviewAnchor(pages, quote, anchor = {}) {
     for (const { start, end } of occurrences(item.text, want, loose)) {
       count += 1;
       if (matchesContext(item.text, start, end, context, loose)) {
-        fullMatches += 1;
+        if (found) return { status: 'ambiguous' };
         found = { item, start, end };
         continue;
       }
@@ -273,8 +306,7 @@ export function resolveReviewAnchor(pages, quote, anchor = {}) {
       }
     }
   }
-  if (fullMatches === 1) return located(found);
-  if (fullMatches > 1) return { status: 'ambiguous' };
+  if (found) return located(found);
   if (count === 1 && (want.replace(/ /g, '').length >= DISTINCT_QUOTE || bestScore >= CONTEXT_EVIDENCE)) {
     return located(best, { moved: true });
   }

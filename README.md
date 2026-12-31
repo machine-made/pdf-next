@@ -874,7 +874,7 @@ when Wry uses the new bindings. The separate `windows-sys` calls can move indepe
 | New Computer Modern Math | in `vendor/math-core` | The equation font. | GUST Font License |
 | Latin Modern Roman | in `vendor/latin-modern` | The default Markdown text font, the TeX look. | GUST Font License |
 | [highlight.js](https://highlightjs.org) | 11.13.0 | Colours code blocks: Bash, C, C++, CMake, diff, Fortran, INI, JavaScript, JSON, Julia, LaTeX, Makefile, MATLAB, Python, Rust, shell, YAML. | BSD 3-Clause |
-| [machine-made type](https://github.com/machine-made/type) | Weft and Warp 0.3.0, Sans and Heddle 0.2.0 | Four optional reading fonts. Weft and Sans are also available for the interface. | SIL OFL 1.1 |
+| [machine-made type](https://github.com/machine-made/type) | [0.5.0](https://github.com/machine-made/type/releases/tag/v0.5.0) | Four optional reading fonts. Weft and Sans are also available for the interface. | SIL OFL 1.1 |
 | [Monaspace](https://github.com/githubnext/monaspace) | 1.400 | Neon, Argon and Xenon: optional Markdown and code fonts. | SIL OFL 1.1 |
 | Reading fonts from [Google Fonts](https://fonts.google.com), packaged by [Fontsource](https://fontsource.org) | Fontsource 6.0.0–6.0.3 (STIX Two Text and Intel One Mono 5.3.1) | Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, STIX Two Text, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope and Space Grotesk for Markdown, Intel One Mono for code. Latin and Latin Extended subsets in `vendor/fonts` (`tools/update_fonts.sh`). | SIL OFL 1.1 |
 | [dockview](https://github.com/dockview/dockview) | 8.11.1 | The pane layout: tiles with tabs, split and moved by dragging. | MIT |

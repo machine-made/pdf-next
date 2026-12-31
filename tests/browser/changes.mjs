@@ -3,6 +3,7 @@
 // click goes there, and a long document reloads without stalling.
 import { start } from './harness.mjs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 
 // The background pass must not be felt. A loaded machine slows every frame,
 // so the budget follows the load per core (capped): the check is about the
@@ -57,6 +58,27 @@ const pageNo = () => page.$eval('#page', (i) => Number(i.value));
 
 ok(await done(), 'The first build is read in the background, to compare the next one with');
 ok(await page.$eval(strip, (s) => s.hidden), 'Nothing is marked on a first open');
+
+// A position-only badge has no wrapped quote. Repainting the same page
+// must remove it too, without removing the other review or duplicating it.
+const setReviews = (reviews) => page.evaluate((reviews) => {
+  window.__store = { format: 4, revision: (window.__store?.revision || 0) + 1, nextId: 3, reviews };
+  window.__emit('reviews-changed', { path: '/d/changes.pdf' });
+}, reviews);
+const quoted = { id: 'r1', kind: 'pdf', at: { page: 1 }, quote: 'Page 1 line 1 stone', action: 'check', status: 'open' };
+const positioned = { ...quoted, id: 'r2', quote: 'missing passage', anchor: {
+  documentRevision: 'sha256:' + createHash('sha256').update(pdf).digest('hex'),
+  position: { page: 1, x: 80, y: 60 },
+} };
+await setReviews([quoted, positioned]);
+ok(await waitFor(() => document.querySelectorAll('#viewer .review-no').length === 2 &&
+  document.querySelectorAll('#viewer review-q').length === 1), 'A quote and a position-only badge share a page');
+await setReviews([positioned]);
+ok(await waitFor(() => !document.querySelector('#viewer review-q') &&
+  document.querySelectorAll('#viewer .review-no').length === 1 &&
+  document.querySelector('#viewer .review-no').dataset.reviewId === 'r2'), 'Only the position-only badge remains');
+await setReviews([]);
+ok(await waitFor(() => !document.querySelector('#viewer [data-review-id]')), 'Deleting the last badge leaves no stale mark');
 
 const second = book(5);
 second[0][3] = 'Page 1 line 4 harbour stone and more text';
