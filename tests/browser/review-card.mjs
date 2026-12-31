@@ -30,4 +30,27 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(150);
 ok(await page.evaluate(() => window.__store.reviews.length) === 1, 'Improve with nothing on is not saved');
 await page.keyboard.press('Escape');
+for (const [width, height] of [[320, 240], [640, 480], [880, 520]]) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(() => document.documentElement.style.setProperty('--review-size', '20px'));
+  await selectText('#markdown', 'Second paragraph');
+  await page.keyboard.press('Control+Shift+N');
+  await page.$eval('#noteQuote', (q) => { q.textContent = 'A long selection. '.repeat(120); });
+  await page.fill('#noteText', 'Keep this comment');
+  await page.locator('.request-chip').last().click();
+  const fits = await page.evaluate(() => ['noteText', 'noteCancel', 'noteSave'].every((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+  }));
+  ok(fits && await page.inputValue('#noteText') === 'Keep this comment', `${width}×${height}: requests scroll without losing the comment or buttons`);
+  if (width === 640) await shot('review-small');
+  if (width === 880) {
+    await page.click('#noteSave');
+    await page.waitForSelector('#noteBox', { state: 'hidden' });
+    ok(await page.evaluate(() => window.__store.reviews.at(-1).comment === 'Keep this comment'), 'Mouse Save keeps the comment');
+  } else {
+    await page.keyboard.press('Escape');
+    ok(await page.evaluate(() => document.activeElement.id === 'markdownStage'), 'Escape returns focus to the document');
+  }
+}
 await finish();

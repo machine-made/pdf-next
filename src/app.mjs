@@ -74,6 +74,7 @@ const ui = {
   bar: el('bar'),
   open: el('open'),
   reload: el('reload'),
+  reloadFeedback: el('reloadFeedback'),
   prev: el('prev'),
   next: el('next'),
   page: el('page'),
@@ -183,6 +184,7 @@ const ui = {
   setFocusMode: el('setFocusMode'),
   setUiFont: el('setUiFont'),
   setCodeFont: el('setCodeFont'),
+  readingFontSample: el('readingFontSample'),
   aboutVersion: el('aboutVersion'),
   aboutUpdate: el('aboutUpdate'),
   aboutSource: el('aboutSource'),
@@ -219,6 +221,8 @@ const state = {
   platform: '',
   update: null,
   pendingRevision: null,
+  fileStatus: false,
+  reloadTimer: null,
   pendingReviews: false,
   generation: 0,
   siblings: [],
@@ -366,10 +370,7 @@ const nav = createNavigator({
   markdownStage: ui.markdownStage,
   capture: captureView,
   restore: restorePlace,
-  focusPage: () => {
-    if (state.file?.kind !== 'pdf' && !ui.markdownStage.hasAttribute('tabindex')) ui.markdownStage.tabIndex = -1;
-    (state.file?.kind === 'pdf' ? ui.container : ui.markdownStage).focus({ preventScroll: true });
-  },
+  focusPage: focusDocument,
   openLink: (url) => void invoke('open_link', { url }).catch((error) => setStatus(String(error), { error: true })),
   showRendered: () => state.markdownRaw && setRaw(false),
   colors: () => PAGE_COLORS[state.mode] || null,
@@ -413,7 +414,9 @@ function setTitle(name) {
 
 /// Show a short message. `action` adds one button to it, such as Undo; a
 /// message with a button stays up longer, long enough to reach it.
-function setStatus(message, { error = false, sticky = false, action = null } = {}) {
+function setStatus(message, { error = false, sticky = false, action = null, fileStatus = false } = {}) {
+  state.fileStatus = fileStatus;
+  clearReloadFeedback();
   window.clearTimeout(state.statusTimer);
   ui.status.textContent = message;
   if (message && action) {
@@ -2069,6 +2072,7 @@ async function openFile(
       return false;
     }
     setStatus(`Could not open ${file.name}: ${error?.message || error}`, {
+      fileStatus: true,
       error: true,
       sticky: true,
     });
@@ -4009,6 +4013,7 @@ function openNoteBox(action = 'improve') {
   updateNotePlaceholder();
   ui.noteText.hidden = false;
   ui.noteBox.hidden = false;
+  ui.noteQuote.parentElement.scrollTop = 0;
   placeNoteBox(rect);
   ui.noteText.focus({ preventScroll: true });
 }
@@ -4122,9 +4127,16 @@ async function insertNoteParenthetical() {
 
 /// A box about to hide must not keep the focus: a hidden field that still
 /// has it makes the next shortcut look like typing, and it is ignored.
+function focusDocument() {
+  const stage = state.file?.kind === 'pdf' ? ui.container
+    : state.file?.kind === 'image' ? ui.imageStage : ui.markdownStage;
+  if (!stage.hasAttribute('tabindex')) stage.tabIndex = -1;
+  stage.focus({ preventScroll: true });
+}
+
 function releaseFocus(box) {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && box.contains(active)) active.blur();
+  if (active instanceof HTMLElement && box.contains(active)) focusDocument();
 }
 
 /// Close the review composer without saving. Esc, the × in its corner, Cancel
@@ -4214,6 +4226,7 @@ async function saveNote() {
     if (state.pendingNote === selection && state.pendingNotePdf === pdfSnapshot) {
       state.pendingNote = null;
       state.pendingNotePdf = null;
+      releaseFocus(ui.noteBox);
       ui.noteBox.hidden = true;
       ui.noteText.value = '';
     }
@@ -6151,7 +6164,7 @@ function restoreMarkdownCaret() {
     if (!moved) {
       state.caret = null;
       state.caretLost = true;
-      setStatus('The text around the caret is gone: click where you want to type', { error: true });
+      setStatus('The text around the caret is gone: click where you want to type', { error: true, fileStatus: true });
       return;
     }
     offset = moved.offset;
@@ -6578,7 +6591,7 @@ function applyUiFont(value, { persist = true } = {}) {
   }
 }
 
-const CODE_FONTS = ['system', 'monaspace-neon', 'monaspace-argon', 'monaspace-xenon'];
+const CODE_FONTS = ['system', 'intel-one-mono', 'monaspace-neon', 'monaspace-argon', 'monaspace-xenon'];
 
 /// The font for code blocks, inline code and the raw Markdown view.
 function applyCodeFont(value, { persist = true } = {}) {
@@ -6597,7 +6610,12 @@ function applyCodeFont(value, { persist = true } = {}) {
   }
 }
 
+function previewReadingFont() {
+  ui.readingFontSample.style.fontFamily = getComputedStyle(ui.markdown).getPropertyValue('--article-font');
+}
+
 function syncSettings() {
+  previewReadingFont();
   for (const [mine, theirs] of SETTINGS_MIRRORS) {
     const select = ui[mine];
     if (!select.options.length) {
@@ -6632,15 +6650,8 @@ ui.settingsClose.addEventListener('click', () => toggleSettings(false));
 for (const [mine, theirs] of SETTINGS_MIRRORS) {
   ui[mine].addEventListener('change', () => {
     const select = ui[theirs];
-    if (select.dataset.md) {
-      setMarkdownStyle(select, ui[mine].value);
-      schedulePaginate();
-      scheduleWrap();
-      if (state.selectedFigure) positionFigureResizer();
-    } else {
-      select.value = ui[mine].value;
-      select.dispatchEvent(new Event('change'));
-    }
+    select.value = ui[mine].value;
+    select.dispatchEvent(new Event('change'));
   });
 }
 ui.setDirectEdits.addEventListener('change', () => {
@@ -6675,14 +6686,25 @@ ui.aboutSource.addEventListener('click', () => {
 });
 
 /// Returns openFile's promise, so the palette can report a failed reload.
-function reloadFile() {
-  if (!state.file) return undefined;
+async function reloadFile() {
+  if (!state.file) return;
   setStatus('');
-  return openFile(state.file, { preserveView: true });
+  const opened = await openFile(state.file, { preserveView: true });
+  if (opened && !state.caretLost && !ui.status.classList.contains('error')) {
+    ui.reload.classList.add('reloaded');
+    ui.reloadFeedback.textContent = 'Reloaded';
+    state.reloadTimer = window.setTimeout(clearReloadFeedback, 1400);
+  }
+}
+
+function clearReloadFeedback() {
+  window.clearTimeout(state.reloadTimer);
+  ui.reload.classList.remove('reloaded');
+  ui.reloadFeedback.textContent = '';
 }
 
 ui.reload.addEventListener('click', () => {
-  void Promise.resolve(reloadFile()).catch((error) => setStatus(String(error?.message || error), { error: true }));
+  void reloadFile().catch((error) => setStatus(String(error?.message || error), { error: true }));
 });
 
 /// The interval the watcher runs at: the saved setting, or --poll, which the menu may not be able to show.
@@ -6929,8 +6951,22 @@ ui.markdown.addEventListener('load', () => {
 }, true);
 for (const select of [ui.mdFont, ui.mdSize, ui.mdWidth]) {
   select.addEventListener('change', () => {
+    const view = select === ui.mdFont && state.file?.kind === 'markdown' && !state.markdownRaw
+      ? captureView() : null;
     setMarkdownStyle(select, select.value);
     if (!ui.settingsPanel.hidden) syncSettings();
+    if (view && (view.anchorDoc || view.anchorLine)) {
+      // Preserve the first visible block through both fallback and webfont layout.
+      const generation = state.generation;
+      state.restoringMarkdownView = view;
+      applyRestoredMarkdownScroll(view);
+      document.fonts.ready.then(() => {
+        // A wheel, key or pointer event cancels restoration, as on a reload.
+        if (generation === state.generation && state.restoringMarkdownView === view && !state.markdownRaw) {
+          applyRestoredMarkdownScroll(view);
+        }
+      });
+    }
     schedulePaginate();
     scheduleWrap();
     if (state.selectedFigure) positionFigureResizer();
@@ -7394,8 +7430,14 @@ ui.poll.addEventListener('change', () => {
   }
 });
 
+// A wrapped quote or a larger review font can grow an already open card.
+function keepNoteInView() {
+  if (!ui.noteBox.hidden) placeFloating(ui.noteBox, ui.noteBox.offsetLeft, ui.noteBox.offsetTop);
+}
+new ResizeObserver(keepNoteInView).observe(ui.noteBox);
 window.addEventListener('resize', () => {
   hideReviewChrome();
+  keepNoteInView();
 });
 
 // A preset — fit page, fit width, auto — is a promise about the viewport, and
@@ -8271,7 +8313,7 @@ listen('file-changed', async (event) => {
   if (kind === 'missing') {
     document.body.classList.add('file-missing');
     ui.waiting.hidden = false;
-    setStatus('Rebuilding — waiting for the file', { sticky: true });
+    setStatus('Rebuilding — waiting for the file', { sticky: true, fileStatus: true });
     return;
   }
   document.body.classList.remove('file-missing');
@@ -8286,7 +8328,7 @@ listen('file-changed', async (event) => {
   const opened = await openFile({ ...state.file, revision }, { preserveView: true });
   if (opened === false || state.file?.path !== path || state.file?.revision !== revision) return;
   // The load may have said the caret is gone: that message stays.
-  if (!state.caretLost) setStatus('Reloaded');
+  if (!state.caretLost && state.fileStatus) setStatus('');
   if (launch?.smoke && (state.file?.kind === 'pdf' || state.file?.name === 'review-parity.md')) void reportSmoke();
 });
 
@@ -8310,7 +8352,8 @@ document.addEventListener('visibilitychange', async () => {
     state.pendingRevision = null;
     state.pendingReviews = false;
     if (state.file) {
-      await openFile({ ...state.file, revision }, { preserveView: true });
+      const opened = await openFile({ ...state.file, revision }, { preserveView: true });
+      if (opened && !state.caretLost && state.fileStatus) setStatus('');
     }
     return;
   }

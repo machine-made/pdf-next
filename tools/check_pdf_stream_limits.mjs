@@ -238,7 +238,8 @@ for (const [decoderName, compress] of [
   const core = worker();
   const filters = ['FlateDecode', 'FlateDecode'];
   const small = pdfWithContents([deflateSync(deflateSync(Buffer.from('q Q')))], filters);
-  assert.equal(new TextDecoder().decode((await contentStream(core, small)).getBytes()), 'q Q');
+  // PDF.js 6.5 adds a newline to separate each member of the Contents array.
+  assert.equal(new TextDecoder().decode((await contentStream(core, small)).getBytes()), 'q Q\n');
   const bomb = pdfWithContents([deflateSync(deflateSync(Buffer.alloc(128 * 1024, 32)))], filters);
   await assert.rejects(async () => (await contentStream(core, bomb)).getBytes(), limitError(core));
   const intermediate = pdfWithContents([deflateSync(Buffer.alloc(128 * 1024, 32))],

@@ -9,13 +9,12 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # picamatl 0.4.x depends on lopdf 0.44. main.rs preflights PDF bytes
-      # with the same lopdf that picamatl loads them with, so lopdf stays on
-      # 0.44 until picamatl moves to a newer lopdf.
+      # Update lopdf with picamatl. The preflight and the optimizer must
+      # use the same parser (lopdf 0.48 with picamatl 0.4.12).
       - dependency-name: "lopdf"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # WebView2 uses windows 0.62; the direct crate must share its Interface trait.
-      - dependency-name: "windows"
+      # Use the same Interface trait as Wry's webview2-com controller.
+      - dependency-name: "windows-core"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       cargo-src-tauri-updates:

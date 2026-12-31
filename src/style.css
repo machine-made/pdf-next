@@ -406,6 +406,25 @@ body:not(.has-file) #poll {
   position: relative;
 }
 
+#reloadFeedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#reload.reloaded .icon {
+  visibility: hidden;
+}
+
+#reload.reloaded::before {
+  content: '✓';
+  position: absolute;
+  color: var(--accent);
+  font-weight: bold;
+}
+
 #reload.poll-off::after {
   content: '';
   position: absolute;
@@ -462,6 +481,15 @@ body:not(.has-file) #poll {
 
 .popover select {
   width: 150px;
+}
+
+.popover label.menu-row:has(#mdFont) {
+  flex-wrap: wrap;
+}
+
+.popover #mdFont {
+  flex: 1 1 190px;
+  max-width: 100%;
 }
 
 .popover kbd,
@@ -1573,6 +1601,8 @@ body.mode-invert .pdfViewer .page .canvasWrapper {
 
 #noteBox {
   position: fixed;
+  width: min(398px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
   z-index: 7;
   display: flex;
   flex-direction: column;
@@ -1595,10 +1625,28 @@ body.mode-invert .pdfViewer .page .canvasWrapper {
   margin-bottom: 2px;
 }
 
-.note-quote {
-  width: min(380px, calc(100vw - 32px));
-  max-height: 8em;
+#noteBox > :not(.note-options) {
+  flex: none;
+}
+
+.note-options {
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.note-options :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.note-action-label select {
+  max-width: 75%;
+}
+
+.note-quote {
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
   padding: 5px 7px;
   border-left: 3px solid var(--accent);
   background: var(--hover);
@@ -1617,7 +1665,6 @@ body.mode-invert .pdfViewer .page .canvasWrapper {
   grid-template-columns: auto 1fr;
   gap: 4px 8px;
   align-items: baseline;
-  width: min(380px, calc(100vw - 32px));
   margin: 2px 0;
 }
 
@@ -1660,7 +1707,7 @@ body.mode-invert .pdfViewer .page .canvasWrapper {
 }
 
 #noteText {
-  width: min(380px, calc(100vw - 32px));
+  width: 100%;
   padding: 2px 4px;
   border: 1px solid var(--widget-border);
   border-radius: 2px;
@@ -1981,6 +2028,37 @@ body:not(.kind-pdf):not(.kind-markdown) .review-only {
   font-display: swap;
 }
 
+@font-face {
+  font-family: "machine-made Warp";
+  src: url('./vendor/machine-made-type/MachineMadeWarp-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "machine-made Warp";
+  src: url('./vendor/machine-made-type/MachineMadeWarp-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "machine-made Warp";
+  src: url('./vendor/machine-made-type/MachineMadeWarp-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "machine-made Warp";
+  src: url('./vendor/machine-made-type/MachineMadeWarp-BoldItalic.woff2') format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
 
 /* Monaspace (GitHub Next): three monospaced superfamilies with matching
    metrics. Optional Markdown body fonts, and the code font when chosen. */
@@ -2016,6 +2094,7 @@ body:not(.kind-pdf):not(.kind-markdown) .review-only {
 }
 
 /* The code font, chosen in Settings: code blocks, inline code and the raw view. */
+:root[data-code-font="intel-one-mono"] { --code-font: "Intel One Mono", ui-monospace, Consolas, monospace; }
 :root[data-code-font="monaspace-neon"] { --code-font: "Monaspace Neon", ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace; }
 :root[data-code-font="monaspace-argon"] { --code-font: "Monaspace Argon", ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace; }
 :root[data-code-font="monaspace-xenon"] { --code-font: "Monaspace Xenon", ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace; }
@@ -2192,6 +2271,14 @@ body.mode-sepia #markdownStageSplit {
 
 #markdown[data-font="heddle"] {
   --article-font: "machine-made Heddle", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#markdown[data-font="warp"] {
+  --article-font: "machine-made Warp", Georgia, serif;
+}
+
+#markdown[data-font="stix-two-text"] {
+  --article-font: "STIX Two Text", Georgia, serif;
 }
 
 #markdown[data-font="mono"] {
@@ -3052,6 +3139,27 @@ body.reattach-picking .textLayer {
   width: 9.5em;
 }
 
+#settingsPanel label:has(:is(#setFont, #setUiFont, #setCodeFont)) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+#settingsPanel :is(#setFont, #setUiFont, #setCodeFont) {
+  width: 100%;
+}
+
+.font-sample {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 16px;
+}
+
+#codeFontSample {
+  font: 14px var(--code-font);
+}
+
 #settingsPanel p {
   margin: 0;
   line-height: 1.4;
@@ -3279,6 +3387,15 @@ body.panes #stage {
 /* The active pane: a thin accent line along the top of its tab strip. */
 .dockview-theme-pdf-next .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
   box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.dockview-theme-pdf-next .dv-active-group .dv-tab.dv-active-tab {
+  text-shadow: 0.35px 0 currentColor;
+}
+
+.dockview-theme-pdf-next .dv-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
 }
 
 /* ── Command palette ─────────────────────────────────────────────────── */

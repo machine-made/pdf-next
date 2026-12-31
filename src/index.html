@@ -162,6 +162,7 @@
         <button id="reload" type="button" class="file-only" title="Reload (Ctrl+R)" aria-label="Reload the file">
           <svg class="icon"><use href="#i-reload"/></svg>
         </button>
+        <span id="reloadFeedback" role="status"></span>
       </div>
       <div class="sep"></div>
       <div class="group pdf-only">
@@ -247,6 +248,7 @@
                 <option value="crimson-pro">Crimson Pro</option>
                 <option value="newsreader">Newsreader</option>
                 <option value="spectral">Spectral</option>
+                <option value="stix-two-text">STIX Two Text</option>
               </optgroup>
               <optgroup label="Sans">
                 <option value="atkinson-hyperlegible-next">Atkinson Hyperlegible Next</option>
@@ -271,6 +273,7 @@
                 <option value="weft">mm Weft</option>
                 <option value="mm-sans">mm Sans</option>
                 <option value="heddle">mm Heddle</option>
+                <option value="warp">mm Warp</option>
               </optgroup>
             </select>
           </label>
@@ -476,6 +479,7 @@
         <section>
           <h3>Markdown</h3>
           <label>Font <select id="setFont" data-mirror="mdFont"></select></label>
+          <p class="font-sample" id="readingFontSample">The quick fox <i>jumps</i> 123.</p>
           <label>Text size <select id="setSize" data-mirror="mdSize"></select></label>
           <label>Column width <select id="setWidth" data-mirror="mdWidth"></select></label>
           <label class="check"><input id="setDirectEdits" type="checkbox" />
@@ -516,12 +520,16 @@
             <optgroup label="System">
               <option value="system">System mono</option>
             </optgroup>
+            <optgroup label="Intel">
+              <option value="intel-one-mono">Intel One Mono</option>
+            </optgroup>
             <optgroup label="Monaspace (GitHub)">
               <option value="monaspace-neon">Monaspace Neon</option>
               <option value="monaspace-argon">Monaspace Argon</option>
               <option value="monaspace-xenon">Monaspace Xenon</option>
             </optgroup>
           </select></label>
+          <p class="font-sample" id="codeFontSample">0O 1Il · x[i] != 42</p>
           <label>Check for changes <select id="setPoll" data-mirror="poll"></select></label>
           <label class="check"><input id="setFocusMode" type="checkbox" checked />
             Hide the toolbar while reading</label>
@@ -543,17 +551,17 @@
               <dt>App shell</dt>
               <dd>Rust and Tauri 2 (window, installers), with the system webview: WebView2, WKWebView or WebKitGTK. serde, sha2, tempfile and cap-std keep the review file and edits safe.</dd>
               <dt>PDF</dt>
-              <dd>Mozilla PDF.js 6.3.289 renders and searches. lopdf and picamatl (pure Rust) make Reduce PDF. SyncTeX hints use the <code>synctex</code> program of your TeX install, when present.</dd>
+              <dd>Mozilla PDF.js 6.5.438 renders and searches. lopdf and picamatl (pure Rust) make Reduce PDF. SyncTeX hints use the <code>synctex</code> program of your TeX install, when present.</dd>
               <dt>Markdown</dt>
-              <dd>pulldown-cmark parses, ammonia sanitizes, highlight.js 11.12 colours code.</dd>
+              <dd>pulldown-cmark parses, ammonia sanitizes, highlight.js 11.13.0 colours code.</dd>
               <dt>Reviews</dt>
               <dd>diff-match-patch 1.0.5 (Google) shows what an agent changed, word by word.</dd>
               <dt>TeX equations</dt>
-              <dd>math-core 0.9 turns TeX into MathML, set in New Computer Modern Math.</dd>
+              <dd>math-core 0.9.1 turns TeX into MathML, set in New Computer Modern Math.</dd>
               <dt>Panes</dt>
-              <dd>dockview 8.8 lays out the tiles and their tabs.</dd>
+              <dd>dockview 8.11.1 lays out the tiles and their tabs.</dd>
               <dt>Fonts</dt>
-              <dd>Latin Modern Roman; Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope and Space Grotesk (Google Fonts, through Fontsource 5.3); machine-made Weft, Sans and Heddle 0.1; Monaspace Neon, Argon and Xenon 1.400 (GitHub Next).</dd>
+              <dd>Latin Modern Roman; Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, STIX Two Text, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope, Space Grotesk and Intel One Mono (Fontsource 6.0 and 5.3); machine-made Weft and Warp 0.3, Sans and Heddle 0.2; Monaspace Neon, Argon and Xenon 1.400 (GitHub Next).</dd>
               <dt>Licences</dt>
               <dd>pdf-next is MIT. PDF.js Apache-2.0; Tauri, serde and most crates MIT or Apache-2.0; highlight.js BSD-3; diff-match-patch Apache-2.0; dockview MIT; fonts GUST and SIL OFL. Full list in the README.</dd>
             </dl>
@@ -572,8 +580,10 @@
             <svg class="icon"><use href="#i-close"/></svg>
           </button>
         </div>
-        <div id="noteQuote" class="note-quote" aria-label="Selected text"></div>
-        <div id="noteRequests" class="note-requests" aria-label="Requests: click to build the review"></div>
+        <div class="note-options">
+          <div id="noteQuote" class="note-quote" aria-label="Selected text"></div>
+          <div id="noteRequests" class="note-requests" aria-label="Requests: click to build the review"></div>
+        </div>
         <label class="note-action-label">Action
           <select id="noteAction" aria-label="Review action">
             <option value="improve">Improve</option>

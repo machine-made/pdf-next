@@ -1102,6 +1102,74 @@ fn math_converter() -> math_core::LatexToMathML {
     math_core::LatexToMathML::new(config, Vec::new()).expect("no custom macros to parse")
 }
 
+/// math-core 0.9.1 only accepts a display environment as the entire block.
+/// Decide before conversion, so probes never change macros or equation numbers.
+/// A definition must store a nestable body even if it first expands pages later.
+fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::MathDisplay) {
+    use math_core::MathDisplay;
+    let tex = tex.trim();
+    let mut tokens = TexTokens { rest: tex };
+    let mut result = String::new();
+    let mut copied = 0;
+    let mut outer = None;
+    while let Some(token) = tokens.next() {
+        let TexToken::Command(cmd @ ("begin" | "end")) = token else {
+            continue;
+        };
+        let start = tex.len() - tokens.rest.len() - cmd.len() - 1;
+        let Some(after) = tokens.rest.trim_start().strip_prefix('{') else {
+            continue;
+        };
+        let Some((name, tail)) = after.split_once('}') else {
+            continue;
+        };
+        let nested = match name.strip_suffix('*').unwrap_or(name) {
+            "align" => "aligned",
+            "gather" | "multline" => "gathered",
+            "equation" => "",
+            _ => continue,
+        };
+        let end = tex.len() - tail.len();
+        if start == 0 && cmd == "begin" {
+            // Two consecutive environments with the same name must not be
+            // mistaken for a single block. Count only real command tokens.
+            let mut probe = tokens.clone();
+            while let Some(next) = probe.next() {
+                if next == TexToken::Command("end") {
+                    let arg = probe.rest.trim_start();
+                    if let Some(rest) = arg
+                        .strip_prefix('{')
+                        .and_then(|v| v.strip_prefix(name))
+                        .and_then(|v| v.strip_prefix('}'))
+                    {
+                        if rest.is_empty() {
+                            outer = Some(name);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        result.push_str(&tex[copied..start]);
+        if outer == Some(name) && (start == 0 || end == tex.len()) {
+            result.push_str(&format!(r"\{cmd}{{{name}}}"));
+        } else if !nested.is_empty() {
+            result.push_str(&format!(r"\{cmd}{{{nested}}}"));
+        }
+        tokens.rest = tail;
+        copied = end;
+    }
+    result.push_str(&tex[copied..]);
+    (
+        result,
+        if outer.is_some() {
+            MathDisplay::Block
+        } else {
+            mode
+        },
+    )
+}
+
 fn math_source(tex: &str) -> String {
     let mut fallback = String::from("<code>");
     html_escape_into(&mut fallback, tex);
@@ -1320,6 +1388,11 @@ fn render_math(
     } else {
         MathDisplay::Inline
     };
+    let (converted, mode) = if converted.contains(r"\begin") {
+        math_layout(&converted, mode)
+    } else {
+        (converted, mode)
+    };
     // The converter recurses once per nesting level, and a 16 KiB equation can
     // nest thousands deep: more than a worker thread's stack. It converts on a
     // thread of its own with room for that. A thread that cannot start, or a
@@ -1339,6 +1412,11 @@ fn render_math(
     };
     let mathml = match explicit_tag {
         Some(tag) => wrap_math_tag(&result.mathml, &tag.label, tag.id.as_deref()),
+        None if !display && mode == MathDisplay::Block => {
+            result
+                .mathml
+                .replacen(r#"<math display="block">"#, "<math>", 1)
+        }
         None => result.mathml,
     };
     // Markup that is discarded still counts against the document's budget.
@@ -6185,7 +6263,7 @@ fn open_print_dialog(webview: &tauri::Webview) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2_16, COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM,
     };
-    use windows::core::Interface;
+    use windows_core::Interface;
 
     enum Trouble {
         /// This runtime has never heard of the system print window.
@@ -6855,6 +6933,25 @@ mod tests {
     }
 
     #[test]
+    fn display_layout_distinguishes_whole_blocks_from_macro_bodies() {
+        use math_core::MathDisplay::{Block, Inline};
+        let tex = r"\begin  {align} x &= 1 \end {align}";
+        assert_eq!(super::math_layout(tex, Inline).1, Block);
+        let mixed = format!("{tex} {tex}");
+        let (prepared, mode) = super::math_layout(&mixed, Inline);
+        assert_eq!(mode, Inline);
+        assert_eq!(prepared.matches(r"\begin{aligned}").count(), 2);
+        let definition = r"\newcommand{\foo}{\begin{align}a&=b\end{align}}x";
+        let (prepared, mode) = super::math_layout(definition, Inline);
+        assert_eq!(mode, Inline);
+        assert!(prepared.contains(r"\begin{aligned}a&=b\end{aligned}"));
+        let escaped = r"\\begin{align} % \begin{align}";
+        assert_eq!(super::math_layout(escaped, Inline).0, escaped);
+        let malformed = r"x\begin{align**}a&=b\end{align**}";
+        assert_eq!(super::math_layout(malformed, Inline).0, malformed);
+    }
+
+    #[test]
     fn direct_windows_matches_webview2_com() {
         let lock = include_str!("../Cargo.lock");
         let package = |name: &str| {
@@ -6866,27 +6963,27 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing {name} in Cargo.lock"))
         };
-        let windows_dependency = |name: &str| {
+        let interface_dependency = |name: &str| {
             let version = package(name)
                 .lines()
-                .find_map(|line| line.trim().strip_prefix("\"windows"))
+                .find_map(|line| line.trim().strip_prefix("\"windows-core"))
                 .and_then(|version| version.strip_suffix("\","))
-                .unwrap_or_else(|| panic!("missing windows dependency for {name}"));
+                .unwrap_or_else(|| panic!("missing windows-core dependency for {name}"));
             if version.is_empty() {
-                package("windows")
+                package("windows-core")
                     .lines()
                     .find_map(|line| line.strip_prefix("version = \""))
                     .and_then(|version| version.strip_suffix('"'))
-                    .expect("windows version in Cargo.lock")
+                    .expect("windows-core version in Cargo.lock")
                     .to_string()
             } else {
                 version.trim().to_string()
             }
         };
         assert_eq!(
-            windows_dependency("pdf-next"),
-            windows_dependency("webview2-com"),
-            "the direct windows crate must share webview2-com's Interface trait"
+            interface_dependency("pdf-next"),
+            interface_dependency("webview2-com"),
+            "the direct windows-core crate must share webview2-com's Interface trait"
         );
     }
 
@@ -7677,18 +7774,30 @@ mod tests {
     fn shrink_pdf_bytes_declines_oversized_object_streams() {
         let input = pdf_with_object_stream(16 * 1024);
         let loaded = lopdf::Document::load_mem(&input).unwrap();
-        assert!(loaded.objects.values().any(|object| {
-            object
-                .as_stream()
-                .is_ok_and(|stream| stream.dict.has_type(b"ObjStm") && stream.content.len() > 4096)
-        }));
-        // A successful bounded load does not prove that no stream exceeded
-        // the limit: lopdf silently skips the oversized object stream.
-        assert!(lopdf::Document::load_mem_with_options(
-            &input,
-            lopdf::LoadOptions::with_max_decompressed_size(4096),
-        )
-        .is_ok());
+        // lopdf 0.48 leaves the original compressed bytes in the document.
+        // Measure decoded contents with a bounded read before testing refusal.
+        let stream = loaded
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|stream| stream.dict.has_type(b"ObjStm"))
+            .expect("object stream");
+        assert!(
+            stream
+                .get_plain_content_with_limit(32 * 1024)
+                .unwrap()
+                .len()
+                > 4096
+        );
+        assert!(matches!(
+            lopdf::Document::load_mem_with_options(
+                &input,
+                lopdf::LoadOptions::with_max_decompressed_size(4096),
+            ),
+            Err(lopdf::Error::Decompress(
+                lopdf::DecompressError::MemoryLimitExceeded { .. }
+            ))
+        ));
         // This input can shrink without the preflight, making passthrough a
         // meaningful regression check rather than the optimizer's fallback.
         assert!(shrink_pdf_bytes(&input).len() < input.len());
@@ -7889,8 +7998,9 @@ mod tests {
                 math_core::MathDisplay::Block,
                 math_core::MathDisplay::Inline,
             ] {
+                let (prepared, mode) = super::math_layout(tex, mode);
                 let mathml = converter
-                    .convert_with_local_state(tex, mode)
+                    .convert_with_local_state(&prepared, mode)
                     .unwrap_or_else(|error| panic!("{tex}: {error:?}"))
                     .mathml;
                 for (tag, name, value) in html_names(&mathml) {

@@ -226,9 +226,9 @@ assert.match(releaseWorkflow, /\n  pacman:\n    needs: \[publish, apt\]\n[^\n]*\
     console, setTimeout, clearTimeout, DOMMatrix: class {},
   });
   const transport = {
-    commonObjs: {}, getRenderingIntent: () => ({ renderingIntent: 1, cacheKey: 'display' }),
+    commonObjs: {}, waitForGPU: async () => {}, getRenderingIntent: () => ({ renderingIntent: 1, cacheKey: 'display' }),
     getOptionalContentConfig: () => Promise.resolve({ renderingIntent: 1 }),
-    canvasFactory: {}, filterFactory: {},
+    canvasFactory: { getNoAlphaContext: (canvas) => canvas.getContext("2d", { alpha: false }) }, filterFactory: {},
   };
   const page = new core.PDFPageProxy(0, {}, transport, null);
   page._pumpOperatorList = function({ cacheKey }) {
@@ -2142,6 +2142,11 @@ for (const file of [
   'machine-made-type/MachineMadeSans-Variable.woff2',
   'machine-made-type/MachineMadeSans-Italic-Variable.woff2',
   'machine-made-type/MachineMadeHeddle-Variable.woff2',
+  'machine-made-type/MachineMadeWarp-Regular.woff2',
+  'machine-made-type/MachineMadeWarp-Italic.woff2',
+  'machine-made-type/MachineMadeWarp-Bold.woff2',
+  'machine-made-type/MachineMadeWarp-BoldItalic.woff2',
+  'machine-made-type/OFL-Warp.txt',
   'machine-made-type/OFL-Weft.txt',
   'machine-made-type/OFL-Sans.txt',
   'machine-made-type/OFL-Heddle.txt',
@@ -3444,7 +3449,7 @@ for (const action of REVIEW_ACTIONS) {
 
 // machine-made type: every face the menus offer is declared, and Settings
 // mirrors the toolbar menus and keeps its own preferences.
-for (const [value, family] of [['weft', 'machine-made Weft'], ['mm-sans', 'machine-made Sans'], ['heddle', 'machine-made Heddle']]) {
+for (const [value, family] of [['weft', 'machine-made Weft'], ['mm-sans', 'machine-made Sans'], ['heddle', 'machine-made Heddle'], ['warp', 'machine-made Warp']]) {
   assert.match(page, new RegExp(`<option value="${value}">`), `${value} is in the font menu.`);
   assert.match(styles, new RegExp(`#markdown\\[data-font="${value}"\\] \\{\\s*--article-font: "${family}"`));
   assert.match(styles, new RegExp(`@font-face \\{\\s*font-family: "${family}";`), `${family} has a font face.`);
@@ -3473,8 +3478,8 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
   };
   const reading = [...group('Serif'), ...group('Sans')];
   assert.deepEqual(reading.map(([, name]) => name), ['Literata', 'Merriweather', 'Source Serif 4', 'Libre Baskerville', 'Lora', 'EB Garamond',
-    'Crimson Pro', 'Newsreader', 'Spectral', 'Atkinson Hyperlegible Next', 'Lexend', 'Inter', 'Source Sans 3', 'Geist', 'Manrope', 'Space Grotesk'],
-  'The reading fonts are offered as nine serifs and seven sans faces.');
+    'Crimson Pro', 'Newsreader', 'Spectral', 'STIX Two Text', 'Atkinson Hyperlegible Next', 'Lexend', 'Inter', 'Source Sans 3', 'Geist', 'Manrope', 'Space Grotesk'],
+  'The reading fonts are offered as ten serifs and seven sans faces.');
   assert.deepEqual(group('System').map(([value]) => value), ['serif', 'sans', 'mono'], 'System fonts: Serif, Sans, Mono.');
   // Each reading font is vendored with its licence and a VERSION (pinned in
   // tools/update_fonts.sh, every file hashed), declared in fonts.css with its
@@ -3482,7 +3487,8 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
   assert.match(page, /<link rel="stylesheet" href="\.\/vendor\/fonts\/fonts\.css" \/>/, 'The reading fonts stylesheet is linked.');
   const faces = await readFile('src/vendor/fonts/fonts.css', 'utf8');
   const updater = await readFile('tools/update_fonts.sh', 'utf8');
-  for (const [value, family] of reading) {
+  const generated = [...reading, ['intel-one-mono', 'Intel One Mono']];
+  for (const [value, family] of generated) {
     const dir = `src/vendor/fonts/${value}`;
     assert.match(await readFile(`${dir}/OFL.txt`, 'utf8'), /SIL Open Font License, Version 1\.1/, `${family} ships its OFL licence.`);
     const list = await readFile(`${dir}/VERSION`, 'utf8');
@@ -3503,11 +3509,15 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
       assert.ok(file?.startsWith(`${value}/`) && woff2.includes(file.slice(value.length + 1)), `${family} @font-face points at a vendored file (${file}).`);
       assert.match(rule, /unicode-range: U\+/, `${family} @font-face keeps its unicode-range.`);
     }
+    if (value === 'intel-one-mono') {
+      assert.ok(styles.includes(':root[data-code-font="intel-one-mono"] { --code-font: "Intel One Mono", ui-monospace'));
+      continue;
+    }
     const rule = new RegExp(`#markdown\\[data-font="${value}"\\] \\{\\s*--article-font: "${family}", [^;]*(serif|sans-serif);([^}]*)\\}`).exec(styles);
     assert.ok(rule, `${family} has a data-font rule with fallbacks.`);
     assert.equal(/font-optical-sizing: auto;/.test(rule[2]), woff2.some((name) => name.includes('-opsz-')), `${family}: optical sizing follows its opsz axis.`);
   }
-  assert.deepEqual((await readdir('src/vendor/fonts')).filter((name) => name !== 'fonts.css').sort(), reading.map(([value]) => value).sort(),
+  assert.deepEqual((await readdir('src/vendor/fonts')).filter((name) => name !== 'fonts.css').sort(), generated.map(([value]) => value).sort(),
     'src/vendor/fonts holds exactly the offered reading fonts.');
 }
 // Monaspace Krypton and Radon were removed in 0.18: no file, rule, menu or

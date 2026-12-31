@@ -68,12 +68,12 @@ for (const [value, group] of choices) {
   ok(used.some((f) => f.isCustomFont && f.glyphCount > 20), `${name}: the text is drawn with the web font (${used.map((f) => `${f.familyName}${f.isCustomFont ? '*' : ''}:${f.glyphCount}`).join(', ')})`);
   ok(!used.some((f) => !f.isCustomFont && f.glyphCount > 2), `${name}: no glyph falls back to a system font`);
 }
-ok(faced === choices.length - 3 && faced === 23, `${faced} fonts with vendored faces checked`);
+ok(faced === choices.length - 3 && faced === 25, `${faced} fonts with vendored faces checked`);
 ok((await page.evaluate(() => window.__violations)).length === 0, 'No CSP violation while loading fonts');
 
 // The menu, its groups and the wheel across them.
 ok(await page.$$eval('#mdFont optgroup', (g) => g.map((x) => x.label).join('|')) === 'TeX|Serif|Sans|System|Monaspace (GitHub)|machine-made', 'Font menu groups are in order');
-ok(await page.$$eval('#mdFont optgroup[label="Serif"] option', (o) => o.length) === 9 && await page.$$eval('#mdFont optgroup[label="Sans"] option', (o) => o.length) === 7, 'Nine serif and seven sans fonts');
+ok(await page.$$eval('#mdFont optgroup[label="Serif"] option', (o) => o.length) === 10 && await page.$$eval('#mdFont optgroup[label="Sans"] option', (o) => o.length) === 7, 'Ten serif and seven sans fonts');
 ok(!(await page.$eval('#mdFont', (s) => s.innerHTML)).match(/krypton|radon/i) && !(await page.$eval('#setCodeFont', (s) => s.innerHTML)).match(/krypton|radon/i), 'No Krypton or Radon in the font menus');
 const value = () => page.$eval('#mdFont', (s) => s.value);
 const wheel = async (dy) => {
@@ -82,21 +82,25 @@ const wheel = async (dy) => {
   await page.mouse.wheel(0, dy);
   await page.waitForTimeout(350);
 };
-for (const [from, dy, to] of [['latin-modern', -100, 'literata'], ['literata', 100, 'latin-modern'], ['spectral', -100, 'atkinson-hyperlegible-next'], ['space-grotesk', -100, 'serif'], ['atkinson-hyperlegible-next', 100, 'spectral']]) {
+for (const [from, dy, to] of [['latin-modern', -100, 'literata'], ['literata', 100, 'latin-modern'], ['stix-two-text', -100, 'atkinson-hyperlegible-next'], ['space-grotesk', -100, 'serif'], ['atkinson-hyperlegible-next', 100, 'stix-two-text']]) {
   await pick(from);
   await wheel(dy);
   ok(await value() === to, `Wheel ${dy < 0 ? 'up' : 'down'} from ${from} reaches ${to} (${await value()})`);
 }
-ok(await page.$eval('#markdown', (a) => a.dataset.font) === 'spectral', 'The article follows the wheel');
+ok(await page.$eval('#markdown', (a) => a.dataset.font) === 'stix-two-text', 'The article follows the wheel');
 
 // Settings mirrors the menu with its groups; the palette lists every font.
 await page.click('#settingsToggle');
 await page.waitForTimeout(100);
 ok(await page.$$eval('#setFont optgroup', (g) => g.map((x) => x.label).join('|')) === 'TeX|Serif|Sans|System|Monaspace (GitHub)|machine-made', 'Settings font menu keeps the groups');
-ok(await page.$eval('#setFont', (s) => s.options.length) === choices.length && await page.$eval('#setFont', (s) => s.value) === 'spectral', 'Settings offers every font and mirrors the choice');
+ok(await page.$eval('#setFont', (s) => s.options.length) === choices.length && await page.$eval('#setFont', (s) => s.value) === 'stix-two-text', 'Settings offers every font and mirrors the choice');
 await page.$eval('#setFont', (s) => { s.value = 'newsreader'; s.dispatchEvent(new Event('change', { bubbles: true })); });
 ok(await value() === 'newsreader' && await page.$eval('#markdown', (a) => a.dataset.font) === 'newsreader', 'A font picked in Settings reaches the toolbar menu');
 ok(await page.$eval('#markdown', (a) => getComputedStyle(a).fontOpticalSizing) === 'auto', 'Newsreader follows the text size with its optical sizes');
+ok(await page.$eval('#readingFontSample', (s) => getComputedStyle(s).fontFamily.includes('Newsreader')), 'The reading sample follows Settings');
+await page.selectOption('#setCodeFont', 'intel-one-mono');
+await page.evaluate(() => document.fonts.ready);
+ok((await rendered('#codeFontSample')).some((f) => f.isCustomFont && f.familyName.includes('Intel One Mono')), 'The code sample uses Intel One Mono for similar characters');
 await page.click('#settingsToggle');
 await page.waitForTimeout(100);
 await page.focus('#markdownStage');
@@ -125,6 +129,10 @@ const violations = await page.evaluate(() => window.axe.run(document, {
 }).then((r) => r.violations.filter((v) => ['serious', 'critical'].includes(v.impact) && !v.nodes.every((n) => /^#dv-tab-\d+$/.test(n.target.join(' ')))).map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)));
 ok(violations.length === 0, `axe passes with the font menus open${violations.length ? `\n      ${violations.join('\n      ')}` : ''}`);
 
+await page.reload();
+await page.waitForSelector('#markdown p');
+ok(await page.evaluate(() => document.documentElement.dataset.codeFont === 'intel-one-mono'), 'The code font survives a restart');
+
 // Krypton and Radon are gone: a saved choice of them falls back to the defaults.
 await page.evaluate(() => {
   localStorage.setItem('pdf-next.md-font', 'monaspace-krypton');
@@ -135,4 +143,28 @@ await page.waitForSelector('#markdown p');
 ok(await value() === 'latin-modern' && await page.$eval('#markdown', (a) => a.dataset.font) === 'latin-modern', 'A saved Monaspace Krypton falls back to Latin Modern');
 ok(await page.evaluate(() => !document.documentElement.dataset.codeFont && document.getElementById('setCodeFont').value === 'system'), 'A saved Monaspace Radon code font falls back to the system mono');
 ok(await page.evaluate(() => getComputedStyle(document.querySelector('#markdown p')).fontFamily.startsWith('"Latin Modern Roman"')), 'The text is set in Latin Modern again');
+// Start partway through a long paragraph, then let the fonts change line wraps.
+await page.evaluate(() => {
+  const sentence = 'Paragraph text with several shapes and widths in alternating lines. ';
+  window.__files['/d/a.md'] = (sentence.repeat(6) + '\n\n').repeat(70);
+  return window.__emit('file-changed', { path: '/d/a.md', kind: 'changed', revision: 8 });
+});
+await page.waitForSelector('#markdown p:nth-of-type(31)');
+const offsets = await page.evaluate(async () => {
+  const stage = document.getElementById('markdownStage');
+  const block = document.querySelectorAll('#markdown p')[30];
+  const top = () => block.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+  stage.scrollTop += top() + 10;
+  const positions = [top()];
+  const select = document.getElementById('mdFont');
+  for (const font of ['warp', 'stix-two-text', 'atkinson-hyperlegible-next', 'literata', 'monaspace-neon', 'latin-modern']) {
+    select.value = font;
+    select.dispatchEvent(new Event('change'));
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    positions.push(top());
+  }
+  return positions;
+});
+ok(offsets.every((top) => Math.abs(top - offsets[0]) <= 1), 'The same paragraph stays in place across font changes (' + offsets.join(', ') + ')');
 await finish();

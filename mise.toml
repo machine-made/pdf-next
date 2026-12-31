@@ -1,3 +1,6 @@
+[tools]
+bun = "latest"
+
 [tasks.check]
 description = "Run the CI gate steps: cargo fmt, clippy, cargo test, frontend checks, browser tests"
 run = [

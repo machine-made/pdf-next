@@ -1,6 +1,6 @@
 // A reload after the file changed on disk: when the caret cannot be placed,
 // the status line keeps the caret-gone message instead of saying "Reloaded".
-// A reload that does place the caret still says "Reloaded".
+// A reload that does place the caret stays quiet.
 import { start } from './harness.mjs';
 
 const gone = 'The text around the caret is gone: click where you want to type';
@@ -43,14 +43,14 @@ const change = (text, revision) => page.evaluate(([text, revision]) => {
 }
 
 {
-  // The caret's own text survives the change, so it is placed again and the reload is named.
+  // The caret's own text survives the change, so it is placed again and the reload stays quiet.
   const p = await spot('Other words', 'end');
   await page.mouse.click(p.x, p.y);
   await page.waitForTimeout(150);
   await change(`${replaced}\nOne more line.\n`, 10);
   await page.waitForTimeout(200);
   const again = await status();
-  ok(again.text === 'Reloaded' && !again.error, `A reload that puts the caret back says Reloaded (${JSON.stringify(again)})`);
+  ok(!again.text && !again.error && !again.on, `A reload that puts the caret back stays quiet (${JSON.stringify(again)})`);
   ok((await page.textContent('#markdown')).includes('One more line.'), 'and shows the newest text');
 }
 

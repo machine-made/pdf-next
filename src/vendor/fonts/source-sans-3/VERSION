@@ -1,10 +1,10 @@
-Source Sans 3 (variable WOFF2: wght 200-900; normal and italic; latin and latin-ext subsets),
-SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets of Google Fonts v20.
-Source: npm @fontsource-variable/source-sans-3 5.3.1 (https://www.npmjs.com/package/@fontsource-variable/source-sans-3), files/
-Used for the Markdown body text when chosen. Update with: tools/update_fonts.sh
+Source Sans 3 (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/source-sans-3 6.0.2 (https://www.npmjs.com/package/@fontsource-variable/source-sans-3), files/
+Update with: tools/update_fonts.sh
 SHA-256:
-  18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3  OFL.txt
-  6fe10a66ec416f77a26309b645471d032ad8175063bb605b886e9b7e57efaaa8  source-sans-3-latin-ext-wght-italic.woff2
-  a85a7459bdb3cdc1136751e151a506bae653fc29ada3ca86237477df6f1b59e6  source-sans-3-latin-ext-wght-normal.woff2
-  5fbc14d56cea35e60596c72ca969b349443c6a536f74e11748eed8b3a396e61d  source-sans-3-latin-wght-italic.woff2
-  19143dca075972bc84e3fd9eab7416dd40cc565dccb2435a044bdfabe060c7d5  source-sans-3-latin-wght-normal.woff2
+  7fac2f6c6bc47144e2c35e8f41147b3c8c895490d44b46266a5312fe93364d2e  OFL.txt
+  f3e54779c1ff1f1e42e44050424695c1e1a3cac19e19f3de59f9f18dae8d3a9d  source-sans-3-latin-ext-wght-italic.woff2
+  12b9d0f3f7586a2e4587aa7531ad864373e2560ca033422537df0060f5216d6f  source-sans-3-latin-ext-wght-normal.woff2
+  d4077dabe10f5d066ea352d58ace9cbb9f451c0d2bf649cc799385aff47257ac  source-sans-3-latin-wght-italic.woff2
+  a3714a8dd8e0fcab21bdd11aa2b39735496b71bfefa3456ef6344d82c598d394  source-sans-3-latin-wght-normal.woff2

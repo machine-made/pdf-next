@@ -30,6 +30,8 @@ const boxes = await page.$$eval('#panes .dv-groupview', (g) => g.map((x) => { co
 ok(boxes[0][0] < boxes[1][0] && boxes[0][1] > 200 && boxes[1][1] > 200, `Groups sit left and right ${JSON.stringify(boxes)}`);
 ok(await page.$eval('#panes .dv-tabs-container', (t) => getComputedStyle(t).display === 'flex'), 'The dockview stylesheet applies under the app CSP: tabs sit in a row');
 ok(await page.$eval('#splitView', (s) => s.value) === 'right', 'The pane menu says split right');
+ok(await page.$$eval('#panes .dv-active-tab', (tabs) => tabs.filter((t) => getComputedStyle(t).textShadow !== 'none').length) === 1,
+  'Only the active pane has an emphasized tab');
 await shot('panes-right');
 await page.click('.pane-body[data-path="/d/a.md"] .pane-cover');
 await page.waitForTimeout(400);

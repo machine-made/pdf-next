@@ -274,6 +274,8 @@ await close();
   const byKey = await calls(() => page.keyboard.press('Control+r'));
   const afterKey = await view();
   const byClick = await calls(() => page.click('#reload'));
+  ok(await page.textContent('#reloadFeedback') === 'Reloaded' && await page.isVisible('#reload.reloaded') &&
+    !(await page.isVisible('#status.on')), 'Manual reload confirms at the button without covering the page');
   const afterClick = await view();
   ok(byKey.some((c) => c.includes('/d/three-pages.pdf')) && byClick.join() === byKey.join(), `Clicking it does what Ctrl+R does, on the open PDF (${byClick.join(' | ')})`);
   ok(before === 'page 2, zoom 0.75' && afterKey === before && afterClick === before, `Both keep the page and zoom (${before} -> ${afterKey}, ${afterClick})`);

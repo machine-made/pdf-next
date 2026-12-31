@@ -1,0 +1,10 @@
+STIX Two Text (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/stix-two-text 5.3.1 (https://www.npmjs.com/package/@fontsource-variable/stix-two-text), files/
+Update with: tools/update_fonts.sh
+SHA-256:
+  9d80d69f6a70033f4d113604bed4a3038b6e5b700c0266e7fe9f4033365ff076  OFL.txt
+  1adc001ec405bcf473222eba8347f9792d91989c9f62dbd1c47642e025be15aa  stix-two-text-latin-ext-wght-italic.woff2
+  6e0e2770abbf3e444d122f23961324b3b739915beeb93e37c51c8b8d01409d5b  stix-two-text-latin-ext-wght-normal.woff2
+  cc3847053e99bb9c229778eec8bae120583d95c328d56cffb21f4a3aa5867eea  stix-two-text-latin-wght-italic.woff2
+  204888e44da6eecf702a33dc8324b367fb7548f1f6750a64d5860ea859715f83  stix-two-text-latin-wght-normal.woff2

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed the review card on short screens. Scroll through a long quote or the request buttons with the comment and Save still in reach.
+- Added machine-made Warp and STIX Two Text for Markdown and Intel One Mono for code. Settings shows a sample of each selected font.
+- Made the active pane easier to identify. Manual reloads show a check mark on Reload. Automatic refreshes stay quiet unless something needs attention.
+- Updated PDF.js to 6.5.438 and kept limits on decoded streams, page caching and high-zoom rendering.
+- Updated equation rendering and PDF reduction. Inline alignment and shared macros still work, and oversized decoded objects still stop reduction.
+
 ## 0.19.3
 
 - Fixed a review staying open when you edited its comment before the file watcher noticed a change to the quoted text. Reviews stay open while the document is empty or still being written.
