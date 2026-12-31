@@ -4,7 +4,7 @@
     "bun": ">=1.5.0"
   },
   "name": "pdf-next",
-  "version": "0.19.3",
+  "version": "0.20.0",
   "private": true,
   "type": "module",
   "description": "Tiny, fast PDF, image and markdown viewer that reloads when the file changes",

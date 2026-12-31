@@ -2856,7 +2856,7 @@ dependencies = [
 
 [[package]]
 name = "pdf-next"
-version = "0.19.3"
+version = "0.20.0"
 dependencies = [
  "ammonia",
  "cap-std",

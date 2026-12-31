@@ -1,15 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
-- Improved scrolling in reviewed PDFs by drawing only the new page’s marks and keeping the comment editor and its selection in place.
-- Fixed review highlights disappearing when Find matched the same text.
-- Improved Markdown startup by loading syntax highlighting only for code with a language tag. The PDF worker starts when you open your first PDF.
-- Fixed the review card on short screens. Scroll through a long quote or the request buttons with the comment and Save still in reach.
-- Changed the bundled machine-made fonts to Type 0.5.0. Added Warp and STIX Two Text for Markdown and Intel One Mono for code. Settings shows a sample of each selected font.
-- Improved the visibility of the active pane. Manual reloads show a check mark on Reload. Automatic refreshes stay quiet unless something needs attention.
-- Changed the PDF renderer to PDF.js 6.5.438 and kept limits on decoded streams, page caching and high-zoom rendering.
-- Improved equation rendering and PDF reduction. Inline alignment and shared macros still work, and oversized decoded objects still stop reduction.
+- Fixed a memory leak in long PDFs that kept text alive after pages left the cache, cutting retained text spans from 1,620 to zero after 72 jumps in our 400-page test.
+- Improved scrolling through PDFs with hundreds of comments by redrawing review marks only on the page that just appeared.
+- Fixed the comment editor losing focus or your text selection when another page finished loading.
+- Fixed overlapping highlights disappearing when you searched for the same words or returned to a page.
+- Improved the review card on small screens so you can scroll through a long quote with the comment, Save and Cancel still in reach.
+- Added Warp and STIX Two Text for reading Markdown and Intel One Mono for code.
+- Added live font samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il` before you close the panel.
+- Changed Weft, Sans, Heddle and Warp to the final machine-made Type 0.5.0 fonts and refreshed 16 other font families.
+- Improved Markdown startup by waiting until you open a PDF to start its worker and loading syntax highlighting only for code with a language tag.
+- Improved split view with a clearer active tab and keyboard focus so you can see which pane will receive your next command.
+- Added a brief check mark after a manual reload while keeping automatic refreshes quiet.
+- Changed the viewer to PDF.js 6.5.438 with sharper crops at high zoom and limits on memory used to decode large images.
+- Improved equation layout in Markdown so aligned equations, shared macros and inline formulas work together.
+- Improved PDF size reduction with a shared parser that checks the expanded size of compressed data before processing it.
+- Removed the unused PDF scripting engine and viewer icons from the app.
 
 ## 0.19.3
 
