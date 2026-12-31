@@ -19,9 +19,10 @@ and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.5.438`) in a wo
 ## Reading and review
 
 **pdf-next 0.20.0 · Reading is a major update for anyone who reviews long documents.**
-Start a comment on a figure, jump to the appendix to check a number, then come back.
-Your draft, cursor and selection stay in place. Search for a highlighted phrase and
-both the search result and the review remain visible.
+Edit a comment in the Review panel, scroll to the appendix to check a number,
+then come back. Your text, cursor and selection stay in place. On a new review
+card, even a single **Why?** request stays open when you turn the page.
+Search for a highlighted phrase and both highlights remain visible.
 
 In a Chromium test with 400 pages and 120 comments, **median page-jump time
 fell 57%, from 126 ms to 55 ms**. The review list stays in place while pdf-next
@@ -35,7 +36,7 @@ numbers and links when you define a macro first or add a TeX comment.
 <summary>How we measured page jumps and memory</summary>
 
 We used the same synthetic PDF, open Review panel and Linux Chromium browser
-with the test backend. We alternated five runs each of 0.19.3 and 0.20.0.
+with the test backend. We interleaved five runs each of 0.19.3 and 0.20.0.
 Each run made 18 jumps and timed the last 16, from scrolling to the next frame
 after the destination had a canvas, text and any expected review mark. The
 medians cover 80 jumps per version. They measure navigation after indexing,
@@ -46,6 +47,8 @@ After 72 jumps and garbage collection, the viewer retained text from 135
 discarded pages before the fix and none afterward. The count fell from 1,620
 detached text spans to zero. The PDF, its search index and visible pages still
 use memory.
+
+[See all 160 timings and the counts after each round of page jumps](docs/reading-performance.md).
 
 </details>
 

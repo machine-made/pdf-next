@@ -1109,10 +1109,10 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
     use math_core::MathDisplay;
     let tex = tex.trim();
     let mut tokens = TexTokens { rest: tex };
-    let mut result = String::new();
+    let mut result = String::with_capacity(tex.len());
     let mut copied = 0;
     let first = math_expression_start(tex);
-    let mut outer = None;
+    let mut opening = None;
     // Delimiters must close in order, even across separate macro bodies.
     #[derive(PartialEq)]
     enum Group<'a> {
@@ -1121,7 +1121,6 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         Environment(&'a str),
     }
     let mut groups = Vec::new();
-    let blank = |rest: &str| TexTokens { rest }.next_solid().is_none();
     while let Some(token) = tokens.next() {
         let cmd = match token {
             TexToken::Char('{') => {
@@ -1157,57 +1156,42 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         } else if groups.pop() != Some(Group::Environment(name)) {
             return (tex.to_owned(), mode);
         }
-        let nested = match name.strip_suffix('*').unwrap_or(name) {
-            "align" => "aligned",
-            "gather" | "multline" => "gathered",
-            "equation" => "",
+        let (open, close) = match name.strip_suffix('*').unwrap_or(name) {
+            "align" => (r"\begin{aligned}", r"\end{aligned}"),
+            "gather" | "multline" => (r"\begin{gathered}", r"\end{gathered}"),
+            "equation" => ("{", "}"),
             _ => continue,
         };
-        let end = tex.len() - tail.len();
-        if cmd == "begin" && first == Some(start) {
-            // Two consecutive environments with the same name must not be
-            // mistaken for a single block. Count only real command tokens.
-            let mut probe = tokens.clone();
-            while let Some(next) = probe.next() {
-                if next == TexToken::Command("end") {
-                    let arg = probe.rest.trim_start();
-                    if let Some(rest) = arg
-                        .strip_prefix('{')
-                        .and_then(|v| v.strip_prefix(name))
-                        .and_then(|v| v.strip_prefix('}'))
-                    {
-                        if blank(rest) {
-                            outer = Some((start, tex.len() - rest.len()));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
         result.push_str(&tex[copied..start]);
-        if outer.is_some_and(|(first, last)| start == first || end == last) {
-            result.push_str(&format!(r"\{cmd}{{{name}}}"));
-        } else if !nested.is_empty() {
-            result.push_str(&format!(r"\{cmd}{{{nested}}}"));
-        } else {
-            // Keep infix commands such as \over scoped to the original equation.
-            result.push(if cmd == "begin" { '{' } else { '}' });
-        }
         tokens.rest = tail;
-        copied = end;
+        copied = tex.len() - tail.len();
+        // Only the matching close can tell us whether this is the whole
+        // expression. A macro inside it may contain the same environment.
+        if cmd == "begin" && first == Some(start) {
+            let from = result.len();
+            result.push_str(r"\begin{");
+            result.push_str(name);
+            result.push('}');
+            opening = Some(from..result.len());
+            continue;
+        }
+        if let Some(range) = opening.take_if(|_| groups.is_empty()) {
+            if tokens.clone().next_solid().is_none() {
+                result.push_str(r"\end{");
+                result.push_str(name);
+                result.push('}');
+                result.push_str(tail);
+                return (result, MathDisplay::Block);
+            }
+            result.replace_range(range, open);
+        }
+        result.push_str(if cmd == "begin" { open } else { close });
     }
     if !groups.is_empty() {
         return (tex.to_owned(), mode);
     }
     result.push_str(&tex[copied..]);
-    (
-        result,
-        if outer.is_some() {
-            MathDisplay::Block
-        } else {
-            mode
-        },
-    )
+    (result, mode)
 }
 
 fn math_source(tex: &str) -> String {
@@ -8280,6 +8264,32 @@ mod tests {
             r"$x+\begin{equation}a\over b\end{equation}+y$",
         ] {
             assert_eq!(render_html(tex), expected, "{tex}");
+        }
+    }
+
+    #[test]
+    fn outer_equation_keeps_its_number_when_a_macro_contains_an_equation() {
+        for inner in ["equation", "equation*"] {
+            let html = render_html(&format!(
+                r"$$\begin{{equation}}\newcommand{{\foo}}{{\begin{{{inner}}}a\end{{{inner}}}}}y\label{{eq:y}}\end{{equation}}$$
+
+See $\eqref{{eq:y}}$
+
+$$\begin{{equation}}z\label{{eq:z}}\end{{equation}}$$
+
+See $\eqref{{eq:z}}$"
+            ));
+            for (label, number) in [("y", 1), ("z", 2)] {
+                assert!(
+                    html.contains(&format!("id=\"md-math:eq:{label}\"")),
+                    "{html}"
+                );
+                assert!(
+                    html.contains(&format!("href=\"#md-math:eq:{label}\"")),
+                    "{html}"
+                );
+                assert!(html.contains(&format!("({number})</a>")), "{html}");
+            }
         }
     }
 

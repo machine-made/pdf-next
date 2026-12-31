@@ -6740,9 +6740,8 @@ document.addEventListener('pointerdown', (event) => {
   if (!ui.settingsPanel.hidden && target instanceof Element && !target.closest('#settingsPanel, #settingsToggle')) {
     toggleSettings(false);
   }
-  // A click elsewhere closes a composer you have not typed in. One with text
-  // stays, so a stray click cannot lose a comment.
-  if (!ui.noteBox.hidden && !ui.noteText.value.trim()) {
+  // Buttons and actions can be complete requests without any typed text.
+  if (!ui.noteBox.hidden && ui.noteAction.value === 'improve' && !state.pendingRequests.length && !ui.noteText.value.trim()) {
     closeNoteBox();
   }
 });
