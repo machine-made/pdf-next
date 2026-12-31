@@ -10,8 +10,8 @@ import {
   paintPdfPage, placeMarkdownBadge, unwrapMarks, unwrapReviewMarks, updatePdfMarks, wrapReviewSpans, wrapSpanParts,
 } from './review-marks.mjs';
 import { REQUEST_GROUPS, reviewRequests, requestsLabel, toggleRequest } from './review-requests.mjs';
-import { ACTION_LABELS, REVIEW_ACTIONS, REVIEW_TINTS, contextAt, findAllSpans, madeOnOlderVersion, normalizeReviewText, pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor } from './review-label.mjs';
-import { reconcilePendingComment, reconcilePendingComments } from './review-sync.mjs';
+import { ACTION_LABELS, REVIEW_ACTIONS, REVIEW_TINTS, contextAt, findAllSpans, madeOnOlderVersion, normalizeReviewText, pdfReviewIndex, resolveMarkdownReview, resolveReviewAnchor, selectionContext, reviewIdNum, reviewAction, reviewStatus, reviewColor, reattachedReviewAnchor } from './review-label.mjs';
+import { reconcilePendingComments } from './review-sync.mjs';
 import { watchPdfRendering } from './pdf-rendering.mjs';
 import { paginate, validPageView } from './md-pages.mjs';
 import { FORMAT_LABELS, blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from './md-edit.mjs';
@@ -792,7 +792,7 @@ function stagePadding() {
 /// the stylesheet. Scrolling, zoom, wrap and the window fit all read the box.
 function layoutImage() {
   const rotation = state.imageRotation;
-  const { naturalWidth: width, naturalHeight: height } = ui.image;
+  const { naturalWidth: width } = ui.image;
   ui.imageBox.style.setProperty('--image-turn', `${rotation}deg`);
   document.body.classList.toggle('image-turned', rotation !== 0);
 
@@ -1536,19 +1536,6 @@ function wrapWindowSize() {
 }
 
 let wrapTimer = 0;
-let wrapping = false;
-let holdTimer = 0;
-
-/// The app is about to resize the window itself. The resize listener must not
-/// take that for a size the reader chose and remember it; the hold lasts long
-/// enough for the resize to land and its event to fire.
-function holdResize() {
-  wrapping = true;
-  window.clearTimeout(holdTimer);
-  holdTimer = window.setTimeout(() => {
-    wrapping = false;
-  }, 700);
-}
 
 /// Coalesce the refits: holding + would otherwise fire a set_size per step.
 function scheduleWrap() {
@@ -1575,14 +1562,7 @@ async function trimWindowToContent({ recenter = false } = {}) {
     return;
   }
   document.body.classList.add('hug');
-  holdResize();
-  try {
-    await fitWindow(size[0], size[1], recenter, true);
-  } finally {
-    // Restart the hold now the call has returned, so it covers the resize
-    // event that follows rather than the round trip that preceded it.
-    holdResize();
-  }
+  await fitWindow(size[0], size[1], recenter, true);
 }
 
 function pageBoxReady() {
@@ -2294,7 +2274,7 @@ function saveSession() {
 
 async function restoreSession() {
   if (typeof localStorage === 'undefined' || launch?.smoke) return false;
-  let saved = null;
+  let saved;
   try {
     saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
   } catch {
@@ -3709,9 +3689,6 @@ async function dockTo(edge) {
     setWrap(false);
   }
 
-  // A half-screen window is the app's choice, not the reader's: it must not be
-  // remembered as the size to reopen this file at.
-  holdResize();
   try {
     if (undocking) {
       setDocked(null);
@@ -3725,8 +3702,6 @@ async function dockTo(edge) {
     }
   } catch {
     return;
-  } finally {
-    holdResize();
   }
 
   setDocked(undocking ? null : edge);
@@ -4342,7 +4317,7 @@ function applyReviewStore(store, { authoritative = false } = {}) {
   const revision = Number(store?.revision);
   if (!authoritative && state.reviewDocumentPath === state.file?.path && Number.isSafeInteger(revision) &&
       revision < state.reviewRevision) {
-    void loadReviews({ fromDisk: true });
+    void loadReviews();
     return false;
   }
   const samePaint = state.reviewDocumentPath === state.file?.path &&
@@ -4371,7 +4346,7 @@ function applyReviewStore(store, { authoritative = false } = {}) {
   return true;
 }
 
-async function loadReviews({ fromDisk = false } = {}) {
+async function loadReviews() {
   if (!state.file || (state.file.kind !== 'markdown' && state.file.kind !== 'pdf')) {
     applyReviewStore({ reviews: [] });
     return;
@@ -4440,7 +4415,7 @@ async function loadReviews({ fromDisk = false } = {}) {
 
 /// Disk first. Never flush a panel draft onto an agent write.
 async function reloadReviewsFromDisk() {
-  await loadReviews({ fromDisk: true });
+  await loadReviews();
 }
 
 function renderReviewList() {
@@ -4783,7 +4758,7 @@ async function reopenReview(review, note, key) {
     setStatus(/conflict/i.test(String(error))
       ? 'The review changed on disk; reloaded it, your note is kept. Check it and reopen again.'
       : String(error), { error: true });
-    await loadReviews({ fromDisk: true });
+    await loadReviews();
     return;
   }
   const current = state.reviews.find((item) => item.id === review.id) || review;
@@ -5009,7 +4984,7 @@ async function updateReviewComment(pending, { quiet = false } = {}) {
     if (state.generation !== generation || state.file?.path !== path) return;
     if (/conflict|changed|expected|not found/i.test(String(error))) {
       state.reviewConflicts.set(reviewStateKey(path, id), { reason: /not found/i.test(String(error)) ? 'removed' : 'changed' });
-      await loadReviews({ fromDisk: true });
+      await loadReviews();
     }
     setStatus(/conflict|changed|expected/i.test(String(error))
       ? 'Review changed on disk; your draft is preserved for conflict resolution.'
@@ -5080,7 +5055,7 @@ async function patchReview(review, patch, message) {
       setStatus(conflict
         ? 'The review changed on disk; reloaded it, your text is kept. Check it and send again.'
         : `Review update failed: ${String(error)}`, { error: true });
-      if (conflict) await loadReviews({ fromDisk: true });
+      if (conflict) await loadReviews();
     }
     return false;
   }
@@ -5377,12 +5352,13 @@ async function paintPdfMarks() {
   let digest;
   let locate;
   if (state.reviews.length) {
-    try {
-      const needsDigest = state.reviews.some(({ anchor }) => anchor?.position && anchor.documentRevision != null);
-      [digest, locate] = await Promise.all([needsDigest && pdfDocumentDigest(pdf), pdfReviewIndex(pdf)]);
-    } catch {
-      // An incomplete rebuild can fail while reading the digest. Clear stale marks below.
-    }
+    // Only position fallbacks require the original bytes. A failed digest must
+    // not discard exact text matches from the independent page index.
+    const needsDigest = state.reviews.some(({ anchor }) => anchor?.position && anchor.documentRevision != null);
+    [digest, locate] = await Promise.all([
+      needsDigest && pdfDocumentDigest(pdf).catch(() => null),
+      pdfReviewIndex(pdf),
+    ]);
   }
   if (serial !== pdfPaintSerial || pdf !== state.document || generation !== state.generation || state.file?.kind !== 'pdf') return;
   const locations = new Map();
@@ -5391,8 +5367,10 @@ async function paintPdfMarks() {
     report: (review, status) => locations.set(reviewStateKey(state.file.path, review.id), status),
   });
   state.reviewLocations = locations;
-  if (locate) renderReviewList();
-  else if (state.reviews.length) state.pdfMarks = null; // retry on the next layer
+  if (state.reviews.length) {
+    if (!locate) state.pdfMarks = null; // retry on the next layer
+    renderReviewList();
+  }
 }
 
 function paintReviewMarks() {
@@ -7052,7 +7030,9 @@ new ResizeObserver(() => {
   window.cancelAnimationFrame(refitFrame);
   refitFrame = window.requestAnimationFrame(() => {
     if (state.document) {
-      pdfViewer.currentScaleValue = pdfViewer.currentScaleValue;
+      // Setting the current fit mode recalculates its scale for the new viewport.
+      const mode = pdfViewer.currentScaleValue;
+      if (Number.isNaN(Number.parseFloat(mode))) pdfViewer.currentScaleValue = mode;
     }
   });
 }).observe(ui.container);
@@ -7315,7 +7295,6 @@ async function toggleFullScreen(on) {
     const next = on ?? !(await isFullscreen());
     // Wrap sizes the window to the page; full screen is the opposite instruction.
     if (next && state.wrap) setWrap(false);
-    holdResize();
     await setFullscreen(next);
     showFullScreen(next);
   } catch (error) {
@@ -7423,7 +7402,6 @@ async function startPresentation() {
       paginateMarkdown();
       fitPresentation();
     }
-    holdResize();
     await setFullscreen(true).catch(() => {});
   } finally {
     presentationStarting = false;
@@ -7467,7 +7445,6 @@ async function stopPresentation() {
   }
   restore();
   if (!saved.fullscreen) {
-    holdResize();
     await setFullscreen(false).catch(() => {});
   }
   if (saved.wrap) {

@@ -896,7 +896,7 @@ export function createNavigator({
   /// The block a Markdown link points at, copied for reading only: a heading
   /// brings the paragraph under it, an equation number its equation.
   function markdownPreview(href) {
-    let target = null;
+    let target;
     try {
       const id = decodeURIComponent(href.slice(1));
       target = markdown.querySelector(`[id="${CSS.escape(href.slice(1))}"]`) || markdown.querySelector(`[id="${CSS.escape(id)}"]`);

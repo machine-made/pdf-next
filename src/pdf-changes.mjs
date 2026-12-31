@@ -15,7 +15,10 @@ const FADE_MS = 3200;
 const MAX_BOXES = 400;
 
 export function pageText(items) {
-  return items.join(' ').replace(/[ \n\t\r\u00a0\f]+/g, ' ').replace(/^ | $/g, '');
+  return items
+    .join(' ')
+    .replace(/[ \n\t\r\u00a0\f]+/g, ' ')
+    .replace(/^ | $/g, '');
 }
 
 // changedSpans emits ordered ranges trimmed to non-space endpoints. Walk
@@ -28,7 +31,8 @@ export function sourcePosition(items) {
   return (at) => {
     while (at >= end && item < items.length) {
       const match = word.exec(items[item]);
-      if (match) end += 1 + match[0].length; // one separator before each word
+      if (match)
+        end += 1 + match[0].length; // one separator before each word
       else item += 1;
     }
     return [item, word.lastIndex - (end - at)];
@@ -334,7 +338,10 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     container.scrollTo({ top: Math.max(0, y - container.clientHeight / 3), behavior: still ? 'auto' : 'smooth' });
     painted.delete(number);
-    if (pageView(number)?.textLayer?.div?.isConnected && pageView(number)._textHighlighter?.textContentItemsStr?.length) {
+    if (
+      pageView(number)?.textLayer?.div?.isConnected &&
+      pageView(number)._textHighlighter?.textContentItemsStr?.length
+    ) {
       paint(number);
     }
   }
@@ -365,7 +372,7 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
     load(document, at) {
       const rebuild = Boolean(document && pdf !== document && at === path && current.size);
       previous = rebuild ? current : null;
-      previousCount = rebuild ? pdf?.numPages ?? previousCount : 0;
+      previousCount = rebuild ? (pdf?.numPages ?? previousCount) : 0;
       current = new Map();
       pdf = document;
       path = document ? at : null;
@@ -389,9 +396,10 @@ export function createChangeMarks({ host, container, eventBus, viewer, budget = 
       const list = positions();
       if (!list.length) return false;
       const target = container.scrollTop + container.clientHeight / 3;
-      const pick = direction > 0
-        ? list.find((item) => item.y > target + 24) ?? list[0]
-        : list.findLast((item) => item.y < target - 24) ?? list.at(-1);
+      const pick =
+        direction > 0
+          ? (list.find((item) => item.y > target + 24) ?? list[0])
+          : (list.findLast((item) => item.y < target - 24) ?? list.at(-1));
       go(pick);
       return true;
     },

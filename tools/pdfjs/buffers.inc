@@ -1,12 +1,15 @@
-get decodedStreamBudget() {
-    // A running task always wins, and the stream remembers it. Construction
-    // stores the same budget, so a later getBytes still counts after the task
-    // promise settles. The next task charges its own budget. Outside a task
-    // the stream keeps one budget (the document fallback, or a private one)
-    // and a caught failure stays failed.
-    if (activeDecodedStreamBudget) return this._decodedStreamBudget = activeDecodedStreamBudget;
-    return this._decodedStreamBudget ??=
-      this.dict?.xref?.decodedStreamBudget ?? new DecodedStreamBudget();
+// A filter can outlive the task that constructed it. Capture that budget
+  // when the filter receives its dictionary, before it allocates any output.
+  #dict;
+  get dict() { return this.#dict; }
+  set dict(value) {
+    this.#dict = value;
+    this._decodedStreamBudget ??= value?.xref?.activeDecodedStreamBudget;
+  }
+  get decodedStreamBudget() {
+    const xref = this.dict?.xref;
+    if (xref?.activeDecodedStreamBudget) return this._decodedStreamBudget = xref.activeDecodedStreamBudget;
+    return this._decodedStreamBudget ??= xref?.decodedStreamBudget ?? new DecodedStreamBudget();
   }
   reserveDecodedBytes(length, allocation = length) {
     const budget = this.decodedStreamBudget;

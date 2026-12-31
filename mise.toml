@@ -1,10 +1,16 @@
 [tools]
 bun = "latest"
+uv = "0.13.15"
 
 [tasks.check]
-description = "Run the CI gate steps: cargo fmt, clippy, cargo test, frontend checks, browser tests"
+description = "Check Rust, JavaScript, fixture generation and browser behavior"
 run = [
   "bun install --frozen-lockfile",
+  "bun fmt --no-script --check --single-quote --print-width=120 src/pdf-*.mjs src/review-*.mjs tools/update_pdfjs.mjs",
+  "bun lint --no-script --type-aware --max-warnings=0 src/*.mjs tests/browser/*.mjs tests/e2e/*.mjs tools/*.mjs",
+  "uvx ruff@0.17.8 format --check tests/make_fixtures.py",
+  "uvx ruff@0.17.8 check tests/make_fixtures.py",
+  "uvx ty@1.5.0 check --error-on-warning tests/make_fixtures.py",
   "cd src-tauri && cargo fmt --check",
   "cd src-tauri && cargo clippy --all-targets -- -D warnings",
   "cd src-tauri && cargo test",

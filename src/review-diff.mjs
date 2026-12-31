@@ -40,15 +40,18 @@ export function wordDiff(before, after) {
   if (one.length > DIFF_INPUT_LIMIT || two.length > DIFF_INPUT_LIMIT) return null;
   const codes = new Map();
   const units = [];
-  const encode = (text) => (text.match(TOKEN) || []).map((token) => {
-    let code = codes.get(token);
-    if (code === undefined) {
-      code = units.length;
-      codes.set(token, code);
-      units.push(token);
-    }
-    return String.fromCharCode(code);
-  }).join('');
+  const encode = (text) =>
+    (text.match(TOKEN) || [])
+      .map((token) => {
+        let code = codes.get(token);
+        if (code === undefined) {
+          code = units.length;
+          codes.set(token, code);
+          units.push(token);
+        }
+        return String.fromCharCode(code);
+      })
+      .join('');
   const first = encode(one);
   const second = encode(two);
   let diffs;

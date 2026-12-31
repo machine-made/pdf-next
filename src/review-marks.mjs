@@ -1,7 +1,13 @@
 /// Text offsets and review decoration shared by the live viewer and its panes.
 import { mapCollapsedIndex } from './review-sync.mjs';
 import {
-  findNormalizedSpan, resolveMarkdownReview, resolveReviewAnchor, reviewAction, reviewColor, reviewLabel, reviewStatus,
+  findNormalizedSpan,
+  resolveMarkdownReview,
+  resolveReviewAnchor,
+  reviewAction,
+  reviewColor,
+  reviewLabel,
+  reviewStatus,
 } from './review-label.mjs';
 
 /// Replace each element matching `selector` under `root` by its children,
@@ -59,7 +65,7 @@ export function collectTextParts(root, inline = false) {
     if (parent !== owner) {
       owner = parent;
       badge = parent?.closest('.review-nos');
-      block = inline ? parent?.closest(BLOCK_ELEMENTS) : parent?.closest('span[role="presentation"]') ?? parent;
+      block = inline ? parent?.closest(BLOCK_ELEMENTS) : (parent?.closest('span[role="presentation"]') ?? parent);
     }
     if (badge) {
       continue;
@@ -239,7 +245,8 @@ export function wrapReviewSpans(root, parts, located, inline) {
     const changed = found.status === 'changed';
     let last;
     const first = wrapSpanParts(root, parts, found, () => {
-      last = inline ? markdownReviewMark(review, changed)
+      last = inline
+        ? markdownReviewMark(review, changed)
         : tintReview(document.createElement('review-q'), review, changed);
       return last;
     });
@@ -330,8 +337,8 @@ export function paintPdfPage(view, entries) {
     } else if (position && view.pdfPage) {
       base ??= view.pdfPage.getViewport({ scale: 1, rotation: view.viewport.rotation });
       near = tops.length;
-      left = Math.max(0, position.x * view.viewport.width / base.width + (near % 4) * 24);
-      top = position.y * view.viewport.height / base.height - 12;
+      left = Math.max(0, (position.x * view.viewport.width) / base.width + (near % 4) * 24);
+      top = (position.y * view.viewport.height) / base.height - 12;
     } else continue;
     top = Math.max(0, top + Math.floor(near / 4) * 18);
     tops.push(top);

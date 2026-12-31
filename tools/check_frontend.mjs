@@ -55,13 +55,13 @@ assert.match(releaseWorkflow, /run: node tools\/check_frontend\.mjs/,
   'Release builds must run frontend regressions before publishing.');
 // Rust regressions run before every release: in ci.yml, which tag.yml runs
 // before it tags, or in release.yml itself for a tag pushed by hand.
-assert.match(releaseWorkflow, /- name: Rust regressions\n        if: github\.event_name == 'push'\n        working-directory: src-tauri\n        run: cargo test --locked/,
+assert.match(releaseWorkflow, /- name: Rust regressions\n {8}if: github\.event_name == 'push'\n {8}working-directory: src-tauri\n {8}run: cargo test --locked/,
   'A tag pushed by hand runs the Rust regressions in the release build.');
 {
   const tagWorkflow = await readFile('.github/workflows/tag.yml', 'utf8');
   const ciWorkflow = await readFile('.github/workflows/ci.yml', 'utf8');
-  assert.match(tagWorkflow, /  ci:\n[^\n]*\n    uses: \.\/\.github\/workflows\/ci\.yml/, 'tag.yml runs ci.yml.');
-  assert.match(tagWorkflow, /  tag:\n[^\n]*\n    needs: ci\n/, 'tag.yml tags only after ci.yml passed.');
+  assert.match(tagWorkflow, / {2}ci:\n[^\n]*\n {4}uses: \.\/\.github\/workflows\/ci\.yml/, 'tag.yml runs ci.yml.');
+  assert.match(tagWorkflow, / {2}tag:\n[^\n]*\n {4}needs: ci\n/, 'tag.yml tags only after ci.yml passed.');
   assert.match(tagWorkflow, /gh workflow run release\.yml --ref "\$tag"/, 'tag.yml starts the release with workflow_dispatch.');
   assert.match(ciWorkflow, /run: cargo test\b/, 'ci.yml runs the Rust regressions.');
 }
@@ -69,8 +69,8 @@ for (const [job, workflow] of [['release-notes', 'release-notes'], ['install-che
   assert.match(releaseWorkflow, new RegExp(`\\n  ${job}:\\n    needs: [^\\n]*publish[^\\n]*\\n    if: always\\(\\) && needs\\.publish\\.result == 'success'[^\\n]*\\n    uses: \\./\\.github/workflows/${workflow}\\.yml`),
     `release.yml runs ${workflow}.yml once the release is published.`);
 }
-assert.match(releaseWorkflow, /install-check:\n    needs: \[publish, apt, pacman\]/, 'The install check waits for apt and pacman.');
-assert.match(releaseWorkflow, /\n  pacman:\n    needs: \[publish, apt\]\n[^\n]*\n    uses: \.\/\.github\/workflows\/pacman\.yml/, 'release.yml adds the release to the pacman repository after apt.');
+assert.match(releaseWorkflow, /install-check:\n {4}needs: \[publish, apt, pacman\]/, 'The install check waits for apt and pacman.');
+assert.match(releaseWorkflow, /\n {2}pacman:\n {4}needs: \[publish, apt\]\n[^\n]*\n {4}uses: \.\/\.github\/workflows\/pacman\.yml/, 'release.yml adds the release to the pacman repository after apt.');
 {
   const notesWorkflow = await readFile('.github/workflows/release-notes.yml', 'utf8');
   assert.match(notesWorkflow, /paths: \[CHANGELOG\.md,/, 'Release notes follow CHANGELOG.md changes on main.');
@@ -1347,6 +1347,29 @@ for (const pauseAt of ['save', 'close']) {
   assert.equal(visited, 1, 'The stored end page cannot expand work beyond its unique text match.');
 }
 
+// A transient digest failure must disable coordinates only, never exact quotes.
+{
+  const anchor = { documentRevision: 'sha256:old', position: { page: 2, x: 8, y: 9 } };
+  const state = {
+    file: { kind: 'pdf' }, document: {}, generation: 2,
+    reviews: [{ id: 'r1', quote: 'still here', anchor }, { id: 'r2', quote: 'gone', anchor }],
+  };
+  let rendered = 0;
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0, updatePdfMarks,
+    reviewStateKey: (_, id) => id,
+    pdfDocumentDigest: async () => { throw new Error('file being rebuilt'); },
+    pdfReviewIndex: async () => (review) => resolveReviewAnchor([{ page: 1, text: 'still here' }], review.quote),
+    pdfViewer: { pagesCount: 2, getPageView: () => null },
+    renderReviewList() { rendered += 1; },
+  });
+  await paint();
+  assert.deepEqual([...state.pdfMarks.keys()], [1]);
+  assert.equal(state.reviewLocations.get('r1'), 'located');
+  assert.equal(state.reviewLocations.get('r2'), 'unlocated');
+  assert.equal(rendered, 1);
+}
+
 // A read started on the previous document cannot replace marks in the next.
 {
   const state = { file: { kind: 'pdf' }, document: {}, generation: 1, reviews: [{ quote: 'old' }] };
@@ -1396,6 +1419,7 @@ for (const pauseAt of ['save', 'close']) {
   state.pdfMarks = marked();
   const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
     state, pdfPaintSerial: 0, updatePdfMarks,
+    renderReviewList() { calls.push('list'); },
     pdfDocumentDigest() { calls.push('digest'); },
     pdfReviewIndex() { calls.push('extract'); return null; },
     pdfViewer: { pagesCount: 400, getPageView(index) {
@@ -1411,7 +1435,7 @@ for (const pauseAt of ['save', 'close']) {
   state.reviews = [{ quote: 'other text' }];
   state.reviewLocations.set('r2', 'located');
   await paint();
-  assert.deepEqual(calls, ['extract', 6, '.review-no, .review-nos', 'review-q'], 'Failed extraction clears obsolete marks.');
+  assert.deepEqual(calls, ['extract', 6, '.review-no, .review-nos', 'review-q', 'list'], 'Failed extraction clears stale marks and refreshes their status.');
   assert.equal(state.reviewLocations.size, 0);
   assert.equal(state.pdfMarks, null, 'The next layer may retry a failed read.');
 }
@@ -2207,7 +2231,7 @@ assert.match(
 {
   const dir = 'src/vendor/machine-made-type';
   const list = await readFile(dir + '/VERSION', 'utf8');
-  const hashes = [...list.matchAll(/^  ([0-9a-f]{64})  (\S+)$/gm)];
+  const hashes = [...list.matchAll(/^ {2}([0-9a-f]{64}) {2}(\S+)$/gm)];
   assert.deepEqual(hashes.map((m) => m[2]).sort(), (await readdir(dir)).filter((name) => name !== 'VERSION').sort());
   for (const [, hash, file] of hashes) {
     assert.equal(createHash('sha256').update(await readFile(dir + '/' + file)).digest('hex'), hash, file);
@@ -2397,7 +2421,7 @@ assert.match(app, /textContent = 'Copy draft'[\s\S]*?textContent = 'Discard draf
   'A draft for a removed record can be copied or discarded without recreating the review.');
 assert.match(
   app,
-  /async function reloadReviewsFromDisk\(\) \{\s*await loadReviews\(\{ fromDisk: true \}\)/,
+  /async function reloadReviewsFromDisk\(\) \{\s*await loadReviews\(\)/,
   'An agent write must load disk first, not flush a panel draft over it.',
 );
 assert.doesNotMatch(
@@ -2528,7 +2552,7 @@ assert.deepEqual(
 assert.equal(findNormalizedSpan('nope', 'missing phrase here'), null);
 assert.equal(findNormalizedSpan('repeat quote repeat quote', 'repeat quote'), null,
   'A repeated full quote is ambiguous; never fall back to its first occurrence.');
-assert.deepEqual(reviewLabel({ id: 'r17', at: { page: 4 } }, []), 'r17',
+assert.deepEqual(reviewLabel({ id: 'r17', at: { page: 4 } }), 'r17',
   'Review badges use stable IDs, independent of location and list order.');
 assert.equal(reviewAction({ comment: 'please delete this' }), 'improve',
   'Legacy comments never imply the Delete action.');
@@ -2552,7 +2576,7 @@ assert.equal(new Set(Array.from({ length: 16 }, (_, i) => reviewColor({ id: `r${
 assert.equal(new Set(Array.from({ length: 30 }, (_, i) => reviewColor({ id: `r${i + 1}` })).slice(0, 16)).size, 16,
   'Thirty reviews can use every available tint while stable IDs keep badge identity.');
 const thirtyIds = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}` }));
-assert.equal(new Set(thirtyIds.map((review) => reviewLabel(review, thirtyIds))).size, 30,
+assert.equal(new Set(thirtyIds.map(reviewLabel)).size, 30,
   'Thirty review badges remain individually addressable.');
 assert.equal(new Set([...thirtyIds].reverse().map((review) => `${review.id}:${reviewColor(review)}`)).size, 30,
   'Stable review color assignments do not depend on list order.');
@@ -3565,7 +3589,7 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
     const pinned = new RegExp(`^(@fontsource(?:-variable)?/${value})@(\\d+\\.\\d+\\.\\d+)\\|${family}\\|`, 'm').exec(updater);
     assert.ok(pinned, `tools/update_fonts.sh pins ${family}.`);
     assert.ok(list.startsWith(`${family} (`) && list.includes(`Source: npm ${pinned[1]} ${pinned[2]} `), `${family} VERSION names its package and version.`);
-    const hashes = [...list.matchAll(/^  ([0-9a-f]{64})  (\S+)$/gm)];
+    const hashes = [...list.matchAll(/^ {2}([0-9a-f]{64}) {2}(\S+)$/gm)];
     const woff2 = (await readdir(dir)).filter((name) => name.endsWith('.woff2'));
     assert.deepEqual(hashes.map((m) => m[2]).sort(), ['OFL.txt', ...woff2].sort(), `${family} VERSION hashes every file.`);
     assert.ok(woff2.length && woff2.every((name) => /-latin(-ext)?-/.test(name)), `${family} ships the latin and latin-ext subsets only.`);

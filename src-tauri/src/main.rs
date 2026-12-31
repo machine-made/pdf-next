@@ -1163,6 +1163,9 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
             result.push_str(&format!(r"\{cmd}{{{name}}}"));
         } else if !nested.is_empty() {
             result.push_str(&format!(r"\{cmd}{{{nested}}}"));
+        } else {
+            // A removed equation boundary can separate a control word from a letter.
+            result.push(' ');
         }
         tokens.rest = tail;
         copied = end;
@@ -6953,6 +6956,24 @@ mod tests {
             let html = render_html(source);
             assert!(
                 html.contains("<code>") || html.contains("<merror"),
+                "{html}"
+            );
+        }
+    }
+
+    #[test]
+    fn inline_equation_boundaries_keep_control_words_separate() {
+        for tex in [
+            r"$\begin{equation}\alpha\end{equation}x$",
+            r"$\sin\begin{equation*}x\end{equation*}$",
+        ] {
+            let html = render_html(tex);
+            assert!(
+                html.contains("<math") && html.contains("<mi>x</mi>"),
+                "{html}"
+            );
+            assert!(
+                !html.contains("<code>") && !html.contains("<merror"),
                 "{html}"
             );
         }

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Write the fixtures the smoke test opens.
 
 The fixtures are committed, so a build server needs nothing to run the test.
@@ -108,32 +107,45 @@ def dense_page() -> bytes:
             )
         commands.append(f"BT /F1 6 Tf 3 {y + 1} Td (Scroll render {y}) Tj ET\n")
     stream = "".join(commands).encode("ascii")
-    return pdf([
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-        b"/Resources << /Font << /F1 3 0 R >> "
-        b"/ExtGState << /GS1 << /Type /ExtGState /ca 0.5 >> >> >> /Contents 5 0 R >>",
-        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
-    ])
+    return pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                b"/Resources << /Font << /F1 3 0 R >> "
+                b"/ExtGState << /GS1 << /Type /ExtGState /ca 0.5 >> >> >> /Contents 5 0 R >>"
+            ),
+            b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+        ]
+    )
 
 
-def image_page(name: str, decoder: str, width: int, height: int, bits: int,
-               colour: str) -> bytes:
+def image_page(
+    name: str, decoder: str, width: int, height: int, bits: int, colour: str
+) -> bytes:
     """Draw an encoded test image over an A4 page to exercise decoder loading."""
     image = (HERE / name).read_bytes()
     stream = b"q 595 0 0 842 0 0 cm /Im1 Do Q\n"
-    return pdf([
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-        b"/Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>",
-        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
-        (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
-         f"/BitsPerComponent {bits} /ColorSpace /{colour} /Filter /{decoder} "
-         f"/Length {len(image)} >>\nstream\n").encode("ascii") + image + b"\nendstream",
-    ])
+    return pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                b"/Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>"
+            ),
+            b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+            (
+                f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+                f"/BitsPerComponent {bits} /ColorSpace /{colour} /Filter /{decoder} "
+                f"/Length {len(image)} >>\nstream\n"
+            ).encode("ascii")
+            + image
+            + b"\nendstream",
+        ]
+    )
 
 
 def png(width: int = 64, height: int = 48) -> bytes:

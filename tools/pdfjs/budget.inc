@@ -28,64 +28,21 @@ class DecodedStreamBudget {
     throw new DecodedStreamLimitError();
   }
 }
-// Budget of the page task that is in progress. `await` does not use
-// Promise.prototype.then, so a continuation cannot carry a budget by itself.
-// The task therefore keeps its budget until its promise settles. The next
-// task waits in the queue. It cannot reset or spend the running budget, and
-// it starts from zero when it runs. Sync work inside the running task shares
-// that budget (a content read inside an operator list is still one task).
-let activeDecodedStreamBudget = null;
-let decodedStreamTurn = 0;
-const decodedStreamBudgetQueue = [];
-function pumpDecodedStreamBudget() {
-  const next = decodedStreamBudgetQueue.shift();
-  if (next) next();
-}
-function withDecodedStreamBudget(fn) {
-  if (decodedStreamTurn > 0) return fn();
-  if (activeDecodedStreamBudget) {
-    return new Promise((resolve, reject) => {
-      decodedStreamBudgetQueue.push(() => {
-        try {
-          resolve(withDecodedStreamBudget(fn));
-        } catch (error) {
-          reject(error);
-        }
-      });
-    });
-  }
-  const budget = new DecodedStreamBudget();
-  const previous = activeDecodedStreamBudget;
-  activeDecodedStreamBudget = budget;
-  decodedStreamTurn++;
-  let result;
+// Each PDF has its own XRef, even in a shared worker. Serialize page tasks
+// only within that document. The next task waits on a completion signal,
+// never on a previous result or error. Nested reads call the private Page
+// methods directly and share the running task's budget across awaits.
+async function withDecodedStreamBudget(xref, run) {
+  const previous = xref.decodedStreamTurn;
+  const { promise, resolve } = Promise.withResolvers();
+  xref.decodedStreamTurn = promise;
+  if (previous) await previous;
+  xref.activeDecodedStreamBudget = new DecodedStreamBudget();
   try {
-    result = fn();
-  } catch (error) {
-    decodedStreamTurn--;
-    activeDecodedStreamBudget = previous;
-    pumpDecodedStreamBudget();
-    throw error;
+    return await run();
+  } finally {
+    xref.activeDecodedStreamBudget = null;
+    if (xref.decodedStreamTurn === promise) xref.decodedStreamTurn = null;
+    resolve();
   }
-  if (result && typeof result.then === "function") {
-    // The task has suspended. Leave the budget in place for its continuations.
-    // decodedStreamTurn is 0, so a different task queues instead of sharing.
-    decodedStreamTurn--;
-    return result.then(
-      (value) => {
-        if (activeDecodedStreamBudget === budget) activeDecodedStreamBudget = previous;
-        pumpDecodedStreamBudget();
-        return value;
-      },
-      (error) => {
-        if (activeDecodedStreamBudget === budget) activeDecodedStreamBudget = previous;
-        pumpDecodedStreamBudget();
-        throw error;
-      },
-    );
-  }
-  decodedStreamTurn--;
-  activeDecodedStreamBudget = previous;
-  pumpDecodedStreamBudget();
-  return result;
 }
