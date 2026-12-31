@@ -29,6 +29,14 @@ ok(await page.$$eval('.request-chip[aria-pressed="true"]', (c) => c.length) === 
 await page.keyboard.press('Enter');
 await page.waitForTimeout(150);
 ok(await page.evaluate(() => window.__store.reviews.length) === 1, 'Improve with nothing on is not saved');
+await page.click('#markdown', { position: { x: 5, y: 5 } });
+ok(await page.isHidden('#noteBox'), 'Clicking outside still closes an empty card');
+await selectText('#markdown', 'Second paragraph');
+await page.keyboard.press('Control+Shift+N');
+await page.selectOption('#noteAction', 'check');
+await page.click('#markdown', { position: { x: 5, y: 5 } });
+ok(await page.isVisible('#noteBox') && await page.inputValue('#noteAction') === 'check',
+  'Clicking outside keeps a review action that needs no typed comment');
 await page.keyboard.press('Escape');
 for (const [width, height] of [[320, 240], [640, 480], [880, 520]]) {
   await page.setViewportSize({ width, height });
