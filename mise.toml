@@ -2,6 +2,13 @@
 bun = "latest"
 uv = "0.13.15"
 
+[tasks.prepare]
+description = "Install the packages and the headless browser that check needs"
+run = [
+  "bun install --frozen-lockfile",
+  "bunx playwright install --only-shell chromium",
+]
+
 [tasks.check]
 description = "Check Rust, JavaScript, fixture generation and browser behavior"
 run = [
