@@ -4110,6 +4110,12 @@ console.log(`Frontend contracts passed (PDF.js ${vendored}).`);
     assert.ok(readme.includes(line) && decoded.includes(line), `The README and the website both say: ${line}`);
   }
   assert.ok(site.includes('{{version}}'), 'The website names the version through {{version}}, filled in by pages.yml.');
+  for (const family of ['Sans', 'Weft']) {
+    for (const file of [`MachineMade${family}-Variable.woff2`, `OFL-${family}.txt`]) {
+      const bundled = await readFile(`src/vendor/machine-made-type/${file}`);
+      assert.ok(bundled.equals(await readFile(`site/fonts/${file}`)), `Refresh ${file} with tools/update_mm_fonts.sh.`);
+    }
+  }
   for (const match of site.matchAll(/(?:src|href)="((?:shots|fonts)\/[^"]+|icon\.png)"/g)) await access(`site/${match[1]}`);
   // Every shot on the page is one tools/screenshots.mjs takes, so a release can
   // replace it; the committed ones are the fallback.

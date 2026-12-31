@@ -18,7 +18,7 @@ copy() {
   echo "Source: https://github.com/machine-made/type, fonts/*/webfonts/"
   echo "Release: $tag $commit"
   for name in Weft Sans Heddle Warp; do
-    family=$(printf %s "$name" | tr A-Z a-z)
+    family=$(printf %s "$name" | tr '[:upper:]' '[:lower:]')
     git -C "$repo" show "$commit:$family/OFL.txt" > "$tmp/OFL.txt"
     sed 's/[[:space:]]*$//' "$tmp/OFL.txt" > "$tmp/fonts/OFL-$name.txt"
     case "$name" in
@@ -34,3 +34,6 @@ copy() {
 } > "$tmp/fonts/VERSION"
 mkdir -p "$out"
 cp "$tmp/fonts/"* "$out/"
+for name in Sans Weft; do
+  cp "$out/MachineMade$name-Variable.woff2" "$out/OFL-$name.txt" site/fonts/
+done
