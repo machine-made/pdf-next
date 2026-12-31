@@ -1,8 +1,8 @@
-Manrope (variable WOFF2: wght 200-800; normal; latin and latin-ext subsets),
-SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets of Google Fonts v20.
-Source: npm @fontsource-variable/manrope 5.3.0 (https://www.npmjs.com/package/@fontsource-variable/manrope), files/
-Used for the Markdown body text when chosen. Update with: tools/update_fonts.sh
+Manrope (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/manrope 6.0.0 (https://www.npmjs.com/package/@fontsource-variable/manrope), files/
+Update with: tools/update_fonts.sh
 SHA-256:
-  d826ab6583b12c26807d8716a545bdbbb672df04f48608a364ba9efdbe501c30  OFL.txt
-  3911b66d9f2e005a4b989223405d0e5032619c668597ba467cc76a23c8fffcfb  manrope-latin-ext-wght-normal.woff2
-  a30ddcd349703aff7464c34bef3fffdff405ee50c113440d7c8693c02d210972  manrope-latin-wght-normal.woff2
+  d6a309fcfb963d329a93baf9df66fa5f3c23a4be2b5f67edf24d6cafecde12ac  OFL.txt
+  e6764cc24e3edebb21b0d01d20bde9687fa1724c07be27c43f242645dce5b11c  manrope-latin-ext-wght-normal.woff2
+  8f0d4877beac82c6ff9ebc3ea7192e5e711aec7dd6dce36fb82f1461544c4a46  manrope-latin-wght-normal.woff2

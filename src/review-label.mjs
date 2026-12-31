@@ -6,7 +6,10 @@ export function reviewIdNum(id) {
 }
 
 export function normalizeReviewText(value) {
-  return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 /// For each character of `normalizeReviewText(text)`, its index in `text`.
@@ -42,20 +45,36 @@ export function findNormalizedSpan(joined, needle) {
 export function findAllSpans(hay, want, limit = Infinity) {
   const spans = [];
   const needle = normalizeReviewText(want);
-  for (let at = needle ? hay.indexOf(needle) : -1; at >= 0 && spans.length < limit;
-    at = hay.indexOf(needle, at + needle.length)) {
+  for (
+    let at = needle ? hay.indexOf(needle) : -1;
+    at >= 0 && spans.length < limit;
+    at = hay.indexOf(needle, at + needle.length)
+  ) {
     spans.push({ start: at, end: at + needle.length });
   }
   return spans;
 }
 
-export function reviewLabel(review, reviews) {
+export function reviewLabel(review) {
   return String(review?.id || 'review');
 }
 
 /// What a review asks of the agent. Improve needs an instruction; the others
 /// say what to do by themselves. Unknown actions read as Improve.
-export const REVIEW_ACTIONS = ['request', 'improve', 'polish', 'clarify', 'shorten', 'expand', 'check', 'define', 'gloss', 'bold', 'italic', 'delete'];
+export const REVIEW_ACTIONS = [
+  'request',
+  'improve',
+  'polish',
+  'clarify',
+  'shorten',
+  'expand',
+  'check',
+  'define',
+  'gloss',
+  'bold',
+  'italic',
+  'delete',
+];
 
 export const ACTION_LABELS = {
   request: 'Request',
@@ -84,7 +103,9 @@ export function reviewStatus(review) {
   return REVIEW_STATUSES.includes(review?.status) ? review.status : 'open';
 }
 
-export function reviewColor(review, count = 16) {
+export const REVIEW_TINTS = 16;
+
+export function reviewColor(review, count = REVIEW_TINTS) {
   const color = Number(review?.color);
   if (Number.isInteger(color) && color >= 1 && color <= count) return color;
   const n = reviewIdNum(review?.id);
@@ -110,42 +131,28 @@ function matchesContext(text, start, end, { prefix, suffix }, loose = false) {
   // Normalized text has at most one space between characters. Even a loose
   // comparison needs only twice the context length, plus a boundary space.
   const scale = loose ? 2 : 1;
-  return (!prefix || squeeze(text.slice(Math.max(0, start - prefix.length * scale - 1), start).trimEnd()).endsWith(prefix)) &&
-    (!suffix || squeeze(text.slice(end, end + suffix.length * scale + 1).trimStart()).startsWith(suffix));
+  return (
+    (!prefix ||
+      squeeze(text.slice(Math.max(0, start - prefix.length * scale - 1), start).trimEnd()).endsWith(prefix)) &&
+    (!suffix || squeeze(text.slice(end, end + suffix.length * scale + 1).trimStart()).startsWith(suffix))
+  );
 }
 
-/// Yield each occurrence of `want` in `text`. The loose form ignores spaces,
-/// because PDF.js splits a word at a font change or inline math, and the
-/// page text then has a space that the selected text does not have.
-function* occurrences(text, want, loose) {
-  if (!loose) {
-    let from = 0;
-    while ((from = text.indexOf(want, from)) >= 0) {
-      yield { start: from, end: from + want.length };
-      from += 1;
+// Starts and ends each advance monotonically, even for overlapping hits.
+// Walk the spaces we skipped, without a character map or repeated rescans.
+function originalOffset(text) {
+  let skipped = 0;
+  let space = text.indexOf(' ');
+  return (offset) => {
+    while (space >= 0 && space <= offset + skipped) {
+      skipped += 1;
+      space = text.indexOf(' ', space + 1);
     }
-    return;
-  }
-  const map = [];
-  let compact = '';
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] !== ' ') {
-      compact += text[index];
-      map.push(index);
-    }
-  }
-  const needle = want.replace(/ /g, '');
-  // Without spaces, "in the wake" is also inside "within the wake". A loose
-  // match must therefore start and end at a word boundary.
-  const wordCharacter = (character) => /[\p{L}\p{N}]/u.test(character || '');
-  let from = 0;
-  while (needle && (from = compact.indexOf(needle, from)) >= 0) {
-    const start = map[from];
-    const end = map[from + needle.length - 1] + 1;
-    if (!wordCharacter(text[start - 1]) && !wordCharacter(text[end])) yield { start, end };
-    from += 1;
-  }
+    return offset + skipped;
+  };
 }
+
+const wordCharacter = (character) => /[\p{L}\p{N}]/u.test(character || '');
 
 /// How many characters of saved context still agree with the text around a
 /// candidate: the tail of the prefix plus the head of the suffix. Bounded by
@@ -156,8 +163,12 @@ function contextScore(text, start, end, { prefix, suffix }, loose = false) {
   let score = 0;
   if (prefix) {
     const before = squeeze(text.slice(Math.max(0, start - prefix.length * scale - 1), start).trimEnd());
-    while (score < prefix.length && score < before.length &&
-      prefix[prefix.length - 1 - score] === before[before.length - 1 - score]) score += 1;
+    while (
+      score < prefix.length &&
+      score < before.length &&
+      prefix[prefix.length - 1 - score] === before[before.length - 1 - score]
+    )
+      score += 1;
   }
   if (suffix) {
     const after = squeeze(text.slice(end, end + suffix.length * scale + 1).trimStart());
@@ -184,8 +195,10 @@ function changedSpan(list, want, anchor) {
   const suffix = normalizeReviewText(anchor?.suffix).slice(0, EDGE_CONTEXT);
   // Both sides distinctive, or one side long and the other at least present:
   // a quote at the end of a paragraph has little after it.
-  const strongPrefix = prefix.length >= EDGE_CONTEXT || (prefix.length >= DISTINCT_QUOTE && suffix.length >= DISTINCT_QUOTE);
-  const strongSuffix = suffix.length >= EDGE_CONTEXT || (prefix.length >= DISTINCT_QUOTE && suffix.length >= DISTINCT_QUOTE);
+  const strongPrefix =
+    prefix.length >= EDGE_CONTEXT || (prefix.length >= DISTINCT_QUOTE && suffix.length >= DISTINCT_QUOTE);
+  const strongSuffix =
+    suffix.length >= EDGE_CONTEXT || (prefix.length >= DISTINCT_QUOTE && suffix.length >= DISTINCT_QUOTE);
   if (!prefix || !suffix || (!strongPrefix && !strongSuffix)) return null;
   const reach = Math.max(400, want.length * 4);
   let found = null;
@@ -216,6 +229,40 @@ function changedSpan(list, want, anchor) {
   return end > start ? { ...found, start, end } : null;
 }
 
+// Keep only normalized page text and weakly keyed matches for a document.
+// Space-free copies for split words live only for this batch of reviews.
+const pdfIndices = new WeakMap();
+
+export async function pdfReviewIndex(pdf) {
+  let index = pdfIndices.get(pdf);
+  if (!index) {
+    index = { texts: [], matches: new WeakMap() };
+    pdfIndices.set(pdf, index);
+  }
+  // Share in-flight reads. If one page fails, keep the prefix but never
+  // resolve a quote against a partial document, where it might look unique.
+  index.ready ??= readPdfPages(pdf, index.texts).catch(() => {
+    index.ready = null;
+    return false;
+  });
+  if (!(await index.ready)) return null;
+  const { texts, matches } = index;
+  const pages = texts.map((text, i) => ({ page: i + 1, text, source: null }));
+  return (review) => {
+    if (!matches.has(review)) matches.set(review, resolveInPages(pages, review.quote, review.anchor));
+    return matches.get(review);
+  };
+}
+
+async function readPdfPages(pdf, texts) {
+  for (let page = texts.length + 1; page <= pdf.numPages; page += 1) {
+    if (pdf.loadingTask?.destroyed) return false;
+    const content = await (await pdf.getPage(page)).getTextContent();
+    texts.push(normalizeReviewText(content.items.map((item) => item.str || '').join(' ')));
+  }
+  return true;
+}
+
 /// Locate a quote by exact text and captured context.
 ///
 /// A candidate whose saved context matches in full wins, as before. When the
@@ -227,16 +274,24 @@ function changedSpan(list, want, anchor) {
 /// the quote has no exact occurrence. When the quote itself is gone but its
 /// neighbours are not, the result is `changed`, spanning what stands between.
 export function resolveReviewAnchor(pages, quote, anchor = {}) {
-  const want = normalizeReviewText(quote);
   // `normalized` text is already lower-cased with single spaces: a caller that
   // matches many quotes in one long text need not rewrite it for each.
-  const list = (Array.isArray(pages) ? pages : []).map((item) => ({
-    page: Number(item?.page), text: item?.normalized ? item.text : normalizeReviewText(item?.text),
-    source: item?.normalized ? null : String(item?.text || ''),
-  })).filter((item) => Number.isInteger(item.page) && item.page > 0);
+  const list = (Array.isArray(pages) ? pages : [])
+    .map((item) => ({
+      page: Number(item?.page),
+      text: item?.normalized ? item.text : normalizeReviewText(item?.text),
+      source: item?.normalized ? null : String(item?.text || ''),
+    }))
+    .filter((item) => Number.isInteger(item.page) && item.page > 0);
+  return resolveInPages(list, quote, anchor);
+}
+
+function resolveInPages(list, quote, anchor) {
+  const want = normalizeReviewText(quote);
   if (want.length < 2) return { status: 'unlocated' };
   const loose = !list.some((item) => item.text.includes(want));
   const squeeze = (value) => (loose ? value.replace(/ /g, '') : value);
+  const needle = squeeze(want);
   const context = {
     prefix: squeeze(normalizeReviewText(anchor?.prefix).slice(-48)),
     suffix: squeeze(normalizeReviewText(anchor?.suffix).slice(0, 48)),
@@ -251,15 +306,24 @@ export function resolveReviewAnchor(pages, quote, anchor = {}) {
   };
   let count = 0;
   let found = null;
-  let fullMatches = 0;
   let best = null;
   let bestScore = -1;
   let secondScore = -1;
   for (const item of list) {
-    for (const { start, end } of occurrences(item.text, want, loose)) {
+    const text = loose ? (item.compact ??= item.text.replace(/ /g, '')) : item.text;
+    let at = text.indexOf(needle);
+    if (at < 0) continue;
+    const startAt = loose && originalOffset(item.text);
+    const endAt = loose && originalOffset(item.text);
+    for (; at >= 0; at = text.indexOf(needle, at + 1)) {
+      const start = loose ? startAt(at) : at;
+      const end = loose ? endAt(at + needle.length - 1) + 1 : at + needle.length;
+      // Ignoring spaces joins split words but must never find “in the wake”
+      // inside “within the wake”.
+      if (loose && (wordCharacter(item.text[start - 1]) || wordCharacter(item.text[end]))) continue;
       count += 1;
       if (matchesContext(item.text, start, end, context, loose)) {
-        fullMatches += 1;
+        if (found) return { status: 'ambiguous' };
         found = { item, start, end };
         continue;
       }
@@ -273,8 +337,7 @@ export function resolveReviewAnchor(pages, quote, anchor = {}) {
       }
     }
   }
-  if (fullMatches === 1) return located(found);
-  if (fullMatches > 1) return { status: 'ambiguous' };
+  if (found) return located(found);
   if (count === 1 && (want.replace(/ /g, '').length >= DISTINCT_QUOTE || bestScore >= CONTEXT_EVIDENCE)) {
     return located(best, { moved: true });
   }
@@ -306,7 +369,10 @@ export function resolveMarkdownReview(text, review, { normalized = false } = {})
     return { status: found.status, legacy: !anchor?.prefix && !anchor?.suffix };
   }
   return {
-    status: found.status, start: found.start, end: found.end, ...(found.moved ? { moved: true } : {}),
+    status: found.status,
+    start: found.start,
+    end: found.end,
+    ...(found.moved ? { moved: true } : {}),
   };
 }
 
@@ -315,8 +381,7 @@ export function resolveMarkdownReview(text, review, { normalized = false } = {})
 /// for this text whichever version it was made on.
 export function madeOnOlderVersion(review, digest, locationStatus) {
   const made = review?.anchor?.documentRevision;
-  return Boolean(digest && made && made !== digest && reviewStatus(review) === 'open' &&
-    locationStatus !== 'located');
+  return Boolean(digest && made && made !== digest && reviewStatus(review) === 'open' && locationStatus !== 'located');
 }
 
 /// The saved context a located review should carry now: the text around its

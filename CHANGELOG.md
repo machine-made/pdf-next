@@ -1,6 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
+
+- Improved **long-document review** in this major update so you can start a comment, jump across a PDF and come back to the exact words you were editing.
+- Improved **page jumps** by keeping the review list in place, cutting the median wait **57% (126 ms to 55 ms)** in a Chromium test with 400 pages and 120 comments.
+- Fixed a memory leak in long PDFs that left 1,620 text fragments behind after 72 page jumps in our test, bringing that count to **zero**.
+- Fixed overlapping highlights disappearing when you searched for the same words, closed Find or returned to a page.
+- Improved recovery from an unreadable page by resuming the search for quotes there without rereading earlier pages.
+- Fixed a temporary read error during a rebuild hiding highlights even when the quoted text was still there.
+- Improved **split view** so two PDFs can load independently, each with its own memory allowance for decoding.
+- Improved the active tab and keyboard focus indicators so you can see which pane will receive your next command.
+- Improved the review card on small screens so you can scroll through a long quote with your comment, Save and Cancel still in reach.
+- Added **Warp** and **STIX Two Text** for reading Markdown and **Intel One Mono** for code.
+- Added live font samples in Settings so you can compare italics, numerals and lookalikes such as `0O` and `1Il`.
+- Changed Weft, Sans, Heddle and Warp to the final **machine-made Type 0.5.0** fonts and refreshed 16 other families.
+- Improved Markdown startup by loading syntax highlighting only for code with a language tag and starting the PDF worker only when you open a PDF.
+- Fixed missing equation numbers and broken references when a TeX macro definition precedes an equation or comments surround it.
+- Fixed inline fractions pulling neighboring terms into the numerator or denominator.
+- Fixed equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
+- Fixed mismatched equation and matrix boundaries silently turning into a different formula.
+- Added a brief check mark after a manual reload while keeping automatic refreshes quiet.
+- Fixed old PDF rendering and Markdown caret errors staying on screen after a successful reload.
+- Changed the renderer to **PDF.js 6.5.438** with sharper crops at high zoom and limits on memory used to decode large images.
+- Improved PDF size reduction by checking how large compressed data will get before running the optimizer.
+- Changed Windows setup to check whether the exact copy of pdf-next being updated or removed is running.
+- Removed the unused PDF scripting engine and unused viewer icons from the app.
 
 ## 0.19.3
 

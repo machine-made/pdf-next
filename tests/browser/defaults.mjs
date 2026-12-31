@@ -9,7 +9,17 @@ const files = {
   '/d/c.md': 'Third file.\n',
 };
 const snippet = { 'a.md': 'Hello', 'b.md': 'Other file', 'c.md': 'Third file' };
-const { page, ok, openMenu, finish } = await start({ files, initial: '/d/a.md' });
+const workers = [];
+const grammars = [];
+const { page, ok, openMenu, finish } = await start({
+  files, initial: '/d/a.md',
+  prepare(page) {
+    page.on('worker', (worker) => workers.push(worker.url()));
+    page.on('request', (request) => {
+      if (request.url().includes('/highlightjs/')) grammars.push(request.url());
+    });
+  },
+});
 
 const view = () => page.evaluate(() => {
   const stage = document.querySelector('#stage');
@@ -214,5 +224,13 @@ claim(
   four(fileB) && fileB.zoom === '100%' && four(backA) && backA.zoom === '150%' && panes.night && panes.live && panes.snap && four(reloaded) && reloaded.zoom === '150%',
   `B ${fileB.font}/${fileB.size}/${fileB.width} night=${fileB.night} zoom=${fileB.zoom}; A ${backA.zoom}; panes live=${panes.liveData} snap=${panes.snapData} night=${panes.night}; reload ${reloaded.font}/${reloaded.size}/${reloaded.width} night=${reloaded.night} zoom=${reloaded.zoom} title=${reloaded.title}`,
 );
+
+ok(!workers.length && !grammars.length, 'Plain Markdown starts no PDF worker and loads no syntax grammars');
+await page.evaluate(() => window.__emit('open-files', ['/d/three-pages.pdf']));
+await page.waitForSelector('#viewer .page canvas');
+await page.keyboard.press('Control+r');
+await page.waitForSelector('#reload.reloaded');
+await page.waitForSelector('#viewer .page canvas');
+ok(workers.length === 1 && workers[0].endsWith('/pdf.worker.min.mjs'), 'The first PDF starts one worker and reload reuses it');
 
 await finish();

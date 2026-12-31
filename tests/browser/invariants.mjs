@@ -444,7 +444,8 @@ async function runSeed(seed) {
       const text = node.textContent;
       for (let i = 0; i <= text.length; i += 1) {
         const near = `${text[i - 1] ?? ''}${text[i] ?? ''}`;
-        if (text[i] === '\n' || /[–—…\uD83D\uDE00]/.test(near)) spots.push([node, i]);
+        const besideEmoji = text.slice(Math.max(0, i - 2), i + 2).includes('😀');
+        if (text[i] === '\n' || /[–—…]/.test(near) || besideEmoji) spots.push([node, i]);
       }
     }
     if (!spots.length) return false;

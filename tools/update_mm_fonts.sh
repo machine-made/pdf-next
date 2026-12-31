@@ -1,27 +1,39 @@
 #!/bin/sh
-# Copy the machine-made webfonts into src/vendor/machine-made-type from a
-# checkout of https://github.com/machine-made/type, and rewrite VERSION with
-# the commit and the SHA-256 of every file. Usage:
-#   tools/update_mm_fonts.sh ../type
+# Refresh all four families from one Type release.
 set -eu
-type_dir=${1:?usage: tools/update_mm_fonts.sh <machine-made/type checkout>}
+export LC_ALL=C
+repo=${1:?usage: tools/update_mm_fonts.sh <type checkout> [release tag]}
+tag=${2:-v0.5.0}
+commit=$(git -C "$repo" rev-parse --verify "refs/tags/$tag^{commit}")
 out=src/vendor/machine-made-type
-mkdir -p "$out"
-cp "$type_dir/fonts/weft/webfonts/MachineMadeWeft[FRAG,wght].woff2" "$out/MachineMadeWeft-Variable.woff2"
-cp "$type_dir/fonts/sans/webfonts/MachineMadeSans[wght].woff2" "$out/MachineMadeSans-Variable.woff2"
-cp "$type_dir/fonts/sans/webfonts/MachineMadeSans-Italic[wght].woff2" "$out/MachineMadeSans-Italic-Variable.woff2"
-cp "$type_dir/fonts/heddle/webfonts/MachineMadeHeddle[wdth,wght].woff2" "$out/MachineMadeHeddle-Variable.woff2"
-cp "$type_dir/weft/OFL.txt" "$out/OFL-Weft.txt"
-cp "$type_dir/sans/OFL.txt" "$out/OFL-Sans.txt"
-cp "$type_dir/heddle/OFL.txt" "$out/OFL-Heddle.txt"
-commit=$(git -C "$type_dir" rev-parse HEAD)
+tmp=$(mktemp -d src/vendor/.mm-type-XXXXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/fonts"
+copy() {
+  git -C "$repo" show "$commit:fonts/$family/webfonts/MachineMade$name$1.woff2" > "$tmp/fonts/MachineMade$name$2.woff2"
+}
 {
-  echo "machine-made Weft, machine-made Sans and machine-made Heddle (variable WOFF2),"
-  echo "SIL Open Font License 1.1 (OFL-Weft.txt, OFL-Sans.txt, OFL-Heddle.txt). Unmodified; files renamed only."
-  echo "Source: https://github.com/machine-made/type at $commit, fonts/*/webfonts/"
-  echo "Used for the Markdown body text when chosen, and for the interface when chosen in Settings."
-  echo "Update with: tools/update_mm_fonts.sh <path to a machine-made/type checkout>"
+  echo "machine-made Weft, Sans and Heddle (variable WOFF2), Warp (static WOFF2)."
+  echo "SIL Open Font License 1.1. Unmodified webfonts. Trailing spaces stripped from licence text."
+  echo "Source: https://github.com/machine-made/type, fonts/*/webfonts/"
+  echo "Release: $tag $commit"
+  for name in Weft Sans Heddle Warp; do
+    family=$(printf %s "$name" | tr '[:upper:]' '[:lower:]')
+    git -C "$repo" show "$commit:$family/OFL.txt" > "$tmp/OFL.txt"
+    sed 's/[[:space:]]*$//' "$tmp/OFL.txt" > "$tmp/fonts/OFL-$name.txt"
+    case "$name" in
+      Weft) copy '[FRAG,wght]' -Variable ;;
+      Sans) copy '[wght]' -Variable; copy '-Italic[wght]' -Italic-Variable ;;
+      Heddle) copy '[wdth,wght]' -Variable ;;
+      Warp) for face in Regular Italic Bold BoldItalic; do copy "-$face" "-$face"; done ;;
+    esac
+  done
+  echo "Update with: tools/update_mm_fonts.sh <type checkout> $tag"
   echo "SHA-256:"
-  (cd "$out" && sha256sum ./*.woff2 | sed 's|  \./|  |; s/^/  /')
-} > "$out/VERSION"
-echo "Updated $out from machine-made/type $commit"
+  (cd "$tmp/fonts" && sha256sum ./*.woff2 ./OFL-*.txt | sed 's|  \./|  |; s/^/  /')
+} > "$tmp/fonts/VERSION"
+mkdir -p "$out"
+cp "$tmp/fonts/"* "$out/"
+for name in Sans Weft; do
+  cp "$out/MachineMade$name-Variable.woff2" "$out/OFL-$name.txt" site/fonts/
+done

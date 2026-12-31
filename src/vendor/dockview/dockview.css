@@ -152,7 +152,7 @@
 }
 .dv-tab .dv-default-tab .dv-default-tab-content {
   flex-grow: 1;
-  margin-right: 4px;
+  margin-inline-end: 4px;
 }
 .dv-tab .dv-default-tab .dv-default-tab-action {
   padding: 4px;
@@ -402,7 +402,7 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  margin-right: 4px;
+  margin-inline-end: 4px;
   opacity: 0.7;
   pointer-events: none;
 }
@@ -421,7 +421,7 @@
   display: none;
 }
 .dv-tab.dv-tab--pinned-compact .dv-tab-pin {
-  margin-right: 0;
+  margin-inline-end: 0;
 }
 
 .dv-tabs-container:not(.dv-tabs-container--wrap):not(.dv-tabs-container-vertical) > .dv-tab.dv-tab--pinned-sticky {
@@ -964,6 +964,23 @@
   box-shadow: 0 0 6px var(--dv-edge-dock-indicator-color);
 }
 
+.dv-edge-drop-strip {
+  position: absolute;
+  z-index: var(--dv-overlay-z-index, 999);
+}
+.dv-edge-drop-strip--top, .dv-edge-drop-strip--bottom {
+  height: var(--dv-edge-drop-strip-size, 8px);
+}
+.dv-edge-drop-strip--left, .dv-edge-drop-strip--right {
+  width: var(--dv-edge-drop-strip-size, 8px);
+}
+.dv-edge-drop-strip--bottom {
+  transform: translateY(-100%);
+}
+.dv-edge-drop-strip--right {
+  transform: translateX(-100%);
+}
+
 .dv-edge-peek-header {
   display: flex;
   align-items: center;
@@ -1248,7 +1265,7 @@
   background-color: transparent !important;
 }
 .dv-pane-container .dv-view:not(:first-child) .dv-pane > .dv-pane-header {
-  border-top: 1px solid var(--dv-paneview-header-border-color);
+  border-top: 1px solid var(--dv-paneview-header-border-color, var(--dv-separator-border));
 }
 .dv-pane-container .dv-view .dv-default-header {
   background-color: var(--dv-group-view-background-color);
@@ -1506,6 +1523,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -1575,6 +1593,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -1648,6 +1667,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -1746,6 +1766,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -1829,6 +1850,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -1925,6 +1947,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2001,6 +2024,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: #8a9bbf;
   --dv-inactivegroup-hiddenpanel-tab-color: #5e6f8e;
   --dv-separator-border: var(--dv-color-nord-polar-3);
+  --dv-paneview-header-border-color: var(--dv-color-nord-polar-3);
   --dv-paneview-active-outline-color: var(--dv-color-nord-frost);
   --dv-active-sash-color: var(--dv-color-nord-frost);
   --dv-scrollbar-background-color: rgba(76, 86, 106, 0.5);
@@ -2039,6 +2063,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2247,6 +2272,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: #8a9bbf;
   --dv-inactivegroup-hiddenpanel-tab-color: #5e6f8e;
   --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--dv-color-nord-polar-3);
   --dv-paneview-active-outline-color: var(--dv-color-nord-frost);
   --dv-active-sash-color: var(--dv-color-nord-frost);
   --dv-scrollbar-background-color: rgba(76, 86, 106, 0.5);
@@ -2260,6 +2286,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2338,6 +2365,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-mocha-subtext0);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(166, 173, 200, 0.5);
   --dv-separator-border: var(--dv-color-mocha-surface1);
+  --dv-paneview-header-border-color: var(--dv-color-mocha-surface1);
   --dv-paneview-active-outline-color: var(--dv-color-mocha-mauve);
   --dv-active-sash-color: var(--dv-color-mocha-mauve);
   --dv-scrollbar-background-color: rgba(49, 50, 68, 0.8);
@@ -2376,6 +2404,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2586,6 +2615,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-mocha-subtext0);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(166, 173, 200, 0.5);
   --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--dv-color-mocha-surface1);
   --dv-paneview-active-outline-color: var(--dv-color-mocha-mauve);
   --dv-active-sash-color: var(--dv-color-mocha-mauve);
   --dv-scrollbar-background-color: rgba(49, 50, 68, 0.8);
@@ -2599,6 +2629,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2668,6 +2699,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: rgba(248, 248, 242, 0.5);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(117, 113, 94, 0.5);
   --dv-separator-border: var(--dv-color-monokai-bg-light);
+  --dv-paneview-header-border-color: var(--dv-color-monokai-bg-light);
   --dv-paneview-active-outline-color: var(--dv-color-monokai-green);
   --dv-active-sash-color: var(--dv-color-monokai-green);
   --dv-scrollbar-background-color: rgba(117, 113, 94, 0.5);
@@ -2706,6 +2738,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2774,6 +2807,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-sol-base1);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(147, 161, 161, 0.6);
   --dv-separator-border: var(--dv-color-sol-base2);
+  --dv-paneview-header-border-color: var(--dv-color-sol-base2);
   --dv-paneview-active-outline-color: var(--dv-color-sol-blue);
   --dv-active-sash-color: var(--dv-color-sol-blue);
   --dv-scrollbar-background-color: rgba(101, 123, 131, 0.25);
@@ -2790,6 +2824,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -2991,6 +3026,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-sol-base1);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(147, 161, 161, 0.6);
   --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--dv-color-sol-base2);
   --dv-paneview-active-outline-color: var(--dv-color-sol-blue);
   --dv-active-sash-color: var(--dv-color-sol-blue);
   --dv-floating-box-shadow:
@@ -3007,6 +3043,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -3084,6 +3121,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-gh-fg-subtle);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(110, 118, 129, 0.5);
   --dv-separator-border: var(--dv-color-gh-border);
+  --dv-paneview-header-border-color: var(--dv-color-gh-border);
   --dv-paneview-active-outline-color: var(--dv-color-gh-accent);
   --dv-active-sash-color: var(--dv-color-gh-accent);
   --dv-scrollbar-background-color: rgba(48, 54, 61, 0.7);
@@ -3097,6 +3135,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -3307,6 +3346,7 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--dv-color-gh-fg-subtle);
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(110, 118, 129, 0.5);
   --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--dv-color-gh-border);
   --dv-paneview-active-outline-color: var(--dv-color-gh-accent);
   --dv-active-sash-color: var(--dv-color-gh-accent);
   --dv-scrollbar-background-color: rgba(48, 54, 61, 0.7);
@@ -3320,6 +3360,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -3400,6 +3441,7 @@
   );
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(110, 118, 129, 0.4);
   --dv-separator-border: var(--dv-color-gh-light-border);
+  --dv-paneview-header-border-color: var(--dv-color-gh-light-border);
   --dv-paneview-active-outline-color: var(--dv-color-gh-light-accent);
   --dv-active-sash-color: var(--dv-color-gh-light-accent);
   --dv-scrollbar-background-color: rgba(208, 215, 222, 0.5);
@@ -3416,6 +3458,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -3628,6 +3671,7 @@
   );
   --dv-inactivegroup-hiddenpanel-tab-color: rgba(110, 118, 129, 0.4);
   --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--dv-color-gh-light-border);
   --dv-paneview-active-outline-color: var(--dv-color-gh-light-accent);
   --dv-active-sash-color: var(--dv-color-gh-light-accent);
   --dv-floating-box-shadow:
@@ -3644,6 +3688,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:
@@ -3869,6 +3914,7 @@
   --dv-drag-over-background-color: rgba(83, 89, 93, 0.5);
   --dv-drag-over-border-color: transparent;
   --dv-edge-dock-indicator-color: rgba(56, 139, 253, 0.9);
+  --dv-edge-drop-strip-size: 8px;
   --dv-tabs-container-scrollbar-color: #888;
   --dv-icon-hover-background-color: rgba(90, 93, 94, 0.31);
   --dv-floating-box-shadow:

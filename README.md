@@ -14,7 +14,40 @@ no ribbon, no account, nothing to sign in to, and nothing downloaded after you i
 
 It opens PDFs, Markdown and images (`.png`, `.jpg`, `.webp`, `.avif`) on Windows, macOS and
 Linux. It is the desktop sibling of [vscode-pdf Next](https://github.com/machine-made/vscode-pdf-next)
-and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.3.289`) in a worker thread.
+and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.5.438`) in a worker thread.
+
+## Reading and review
+
+**pdf-next 0.20.0 · Reading is a major update for anyone who reviews long documents.**
+Start a comment on a figure, jump to the appendix to check a number, then come back.
+Your draft, cursor and selection stay in place. Search for a highlighted phrase and
+both the search result and the review remain visible.
+
+In a Chromium test with 400 pages and 120 comments, **median page-jump time
+fell 57%, from 126 ms to 55 ms**. The review list stays in place while pdf-next
+draws the marks on each new page. Two PDFs in split view can load independently.
+
+Markdown opens with less work up front. Try Warp or STIX Two Text for prose and
+Intel One Mono for code, with live samples in Settings. Equations keep their
+numbers and links when you define a macro first or add a TeX comment.
+
+<details>
+<summary>How we measured page jumps and memory</summary>
+
+We used the same synthetic PDF, open Review panel and Linux Chromium browser
+with the test backend. We alternated five runs each of 0.19.3 and 0.20.0.
+Each run made 18 jumps and timed the last 16, from scrolling to the next frame
+after the destination had a canvas, text and any expected review mark. The
+medians cover 80 jumps per version. They measure navigation after indexing,
+excluding startup and file loading.
+
+A separate test compared PDF.js 6.5.438 before and after the page cleanup fix.
+After 72 jumps and garbage collection, the viewer retained text from 135
+discarded pages before the fix and none afterward. The count fell from 1,620
+detached text spans to zero. The PDF, its search index and visible pages still
+use memory.
+
+</details>
 
 ## A quick tour
 
@@ -137,11 +170,11 @@ and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.3.289`) in a wo
   red and the rest still renders. An `\eqref` to an equation further down shows `(??)`.
 - **Your choice of type.** The View menu sets the font, the size (14 to 48 px) and the column
   width (in pixels, or 100%; 720 px by default). The fonts come in groups: Latin Modern, the TeX
-  look and the default; nine serifs for long reading (Literata, Merriweather, Source Serif 4,
-  Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral); seven sans faces
+  look and the default; ten serifs for long reading (Literata, Merriweather, Source Serif 4,
+  Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, STIX Two Text); seven sans faces
   made to be easy to read (Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist,
   Manrope, Space Grotesk); your system's serif, sans and mono; GitHub's Monaspace Neon, Argon
-  and Xenon; and the machine-made Weft, Sans and Heddle. They all ship with the app, so nothing
+  and Xenon; and the machine-made Weft, Sans, Heddle and Warp. They all ship with the app, so nothing
   is fetched, and Literata, Merriweather, Source Serif 4, Newsreader and Inter change their
   letter shapes with the text size (optical size). Each choice is remembered. The mouse wheel over any of these menus (zoom,
   page view, font, size, width, panes, reload interval) steps through it without opening it;
@@ -254,7 +287,7 @@ and draws pages the same way, with Mozilla PDF.js (`pdfjs-dist@6.3.289`) in a wo
   downloads only happen when you press.
 - **Settings** (the sliders button, or `Ctrl+,`) has the Markdown font, size and width, how
   figures are sized and captioned, editing in place, the interface font (System, machine-made
-  Sans or Weft), the code font (System mono or a Monaspace face), how often to check for
+  Sans or Weft), the code font (System mono, Intel One Mono or a Monaspace face), how often to check for
   changes, focus mode, and About.
 - **Command palette** with `Ctrl+K` (`⌘K` on macOS): every action, setting and open file in
   one list, each with its shortcut. Type a few letters of each word (`mono neon`, `split r`,
@@ -846,12 +879,12 @@ file that records its source and checksum.
 | Part | Version | What it does in pdf-next | Licence |
 | --- | --- | --- | --- |
 | [Rust](https://www.rust-lang.org) | 1.96 or newer | The native side: files, watching, reviews, Markdown, PDF reduction, printing. | MIT / Apache-2.0 |
-| [Tauri](https://tauri.app) | 2.12.5 | The window, the bridge between Rust and the page, bundles and installers. | MIT / Apache-2.0 |
-| [wry](https://github.com/tauri-apps/wry) and [tao](https://github.com/tauri-apps/tao) | 0.57 / 0.37 | Tauri's webview and window layers: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. | MIT / Apache-2.0 |
-| tauri-plugin-dialog | 2.8.4 | The system Open dialog. | MIT / Apache-2.0 |
+| [Tauri](https://tauri.app) | 2.13.1 | The window, the bridge between Rust and the page, bundles and installers. | MIT / Apache-2.0 |
+| [wry](https://github.com/tauri-apps/wry) and [tao](https://github.com/tauri-apps/tao) | 0.58.3 / 0.38.1 | Tauri's webview and window layers: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. | MIT / Apache-2.0 |
+| tauri-plugin-dialog | 2.9.0 | The system Open dialog. | MIT / Apache-2.0 |
 | tauri-plugin-single-instance | 2.5.5 | A second `pdf-next file.pdf` opens a tab in the running window. | MIT / Apache-2.0 |
 | [serde](https://serde.rs), serde_json | 1.0 | Reads and writes the review store and every message to the page. | MIT / Apache-2.0 |
-| [sha2](https://github.com/RustCrypto/hashes) | 0.11.1 | The `sha256:` digests that tell one version of a file from another. | MIT / Apache-2.0 |
+| [sha2](https://github.com/RustCrypto/hashes) | 0.11.3 | The `sha256:` digests that tell one version of a file from another. | MIT / Apache-2.0 |
 | [tempfile](https://github.com/Stebalien/tempfile) | 3.27 | Atomic writes: the review store and inbox, a reduced PDF, a Markdown edit. | MIT / Apache-2.0 |
 | [cap-std](https://github.com/bytecodealliance/cap-std) | 4.0.3 | Keeps review writes inside the folder of the document that was opened. | Apache-2.0 / MIT |
 | [open](https://github.com/Byron/open-rs) | 5.4.5 | Hands a checked web link to the default browser. | MIT |
@@ -859,41 +892,54 @@ file that records its source and checksum.
 | [diff-match-patch-rs](https://github.com/AnubhabB/diff-match-patch-rs) | 0.5.1 | `reviews relocate`: finds a review quote whose words were edited, near its old line. | MIT / Apache-2.0 |
 | gio (Linux), objc2 (macOS), windows-sys (Windows) | 0.22 / 0.6 / 0.101 | Move to trash, the macOS drag pasteboard, the Windows console and print checks. | MIT (/ Apache-2.0) |
 
+Windows printing uses the WebView2 controller that Tauri provides. Keep
+`webview2-com` 0.39 and `windows-core` 0.62 in sync with Wry. A different
+major version of the COM interface cannot accept that controller. Update both
+when Wry uses the new bindings. The separate `windows-sys` calls can move independently.
+
 **Markdown and TeX**
 
 | Part | Version | What it does in pdf-next | Licence |
 | --- | --- | --- | --- |
-| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | 0.13.5 | Parses Markdown: CommonMark plus tables, task lists, footnotes, strikethrough, smart punctuation and `$…$` math. | MIT |
-| [ammonia](https://github.com/rust-ammonia/ammonia) | 4.2.4 | Sanitizes the HTML before it reaches the page: no scripts, no event handlers. | MIT / Apache-2.0 |
-| [math-core](https://github.com/tmke8/math-core) | 0.9.0 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | 0.13.6 | Parses Markdown: CommonMark plus tables, task lists, footnotes, strikethrough, smart punctuation and `$…$` math. | MIT |
+| [ammonia](https://github.com/rust-ammonia/ammonia) | 4.2.8 | Sanitizes the HTML before it reaches the page: no scripts, no event handlers. | MIT / Apache-2.0 |
+| [math-core](https://github.com/tmke8/math-core) | 0.9.1 (pinned) | Turns TeX equations into MathML Core, drawn by the webview itself. | MIT |
 | New Computer Modern Math | in `vendor/math-core` | The equation font. | GUST Font License |
 | Latin Modern Roman | in `vendor/latin-modern` | The default Markdown text font, the TeX look. | GUST Font License |
-| [highlight.js](https://highlightjs.org) | 11.12.0 | Colours code blocks: Bash, C, C++, CMake, diff, Fortran, INI, JavaScript, JSON, Julia, LaTeX, Makefile, MATLAB, Python, Rust, shell, YAML. | BSD 3-Clause |
-| [machine-made type](https://github.com/machine-made/type) | 0.1.0 | Weft, Sans and Heddle: optional Markdown and interface fonts. | SIL OFL 1.1 |
+| [highlight.js](https://highlightjs.org) | 11.13.0 | Colours code blocks: Bash, C, C++, CMake, diff, Fortran, INI, JavaScript, JSON, Julia, LaTeX, Makefile, MATLAB, Python, Rust, shell, YAML. | BSD 3-Clause |
+| [machine-made type](https://github.com/machine-made/type) | [0.5.0](https://github.com/machine-made/type/releases/tag/v0.5.0) | Four optional reading fonts. Weft and Sans are also available for the interface. | SIL OFL 1.1 |
 | [Monaspace](https://github.com/githubnext/monaspace) | 1.400 | Neon, Argon and Xenon: optional Markdown and code fonts. | SIL OFL 1.1 |
-| Reading fonts from [Google Fonts](https://fonts.google.com), packaged by [Fontsource](https://fontsource.org) | Fontsource 5.3.0 (Source Serif 4, Source Sans 3: 5.3.1) | Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope and Space Grotesk: optional Markdown fonts, latin and latin-ext subsets in `vendor/fonts` (`tools/update_fonts.sh`). | SIL OFL 1.1 |
-| [dockview](https://github.com/dockview/dockview) | 8.8.0 | The pane layout: tiles with tabs, split and moved by dragging. | MIT |
+| Reading fonts from [Google Fonts](https://fonts.google.com), packaged by [Fontsource](https://fontsource.org) | Fontsource 6.0.0–6.0.3 (STIX Two Text and Intel One Mono 5.3.1) | Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, STIX Two Text, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope and Space Grotesk for Markdown, Intel One Mono for code. Latin and Latin Extended subsets in `vendor/fonts` (`tools/update_fonts.sh`). | SIL OFL 1.1 |
+| [dockview](https://github.com/dockview/dockview) | 8.11.1 | The pane layout: tiles with tabs, split and moved by dragging. | MIT |
 | [diff-match-patch](https://github.com/google/diff-match-patch) | 1.0.5 | The word-by-word before/after of a done review. | Apache-2.0 |
 
 **PDF**
 
 | Part | Version | What it does in pdf-next | Licence |
 | --- | --- | --- | --- |
-| [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 6.3.289 | Parses and renders PDFs in a worker, with find and the text layer for reviews. Patched (see `vendor/PDFJS_VERSION`): smaller page cache, sharper zoomed crops, bounded stream decoding. | Apache-2.0 |
-| [lopdf](https://github.com/J-F-Liu/lopdf) | 0.44 | Reads PDF structure on the Rust side, with limits on stream decompression. | MIT |
-| [picamatl](https://github.com/xcheljd/picamatl) | 0.4.4 | Reduce PDF: writes a smaller `{name}_reduced.pdf` in pure Rust, no Ghostscript. | MIT / Apache-2.0 |
+| [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 6.5.438 | Renders PDFs in a worker and provides text for Find and reviews. Local patches limit the page cache and stream decoding, release discarded text layers and sharpen zoomed crops. | Apache-2.0 |
+| [lopdf](https://github.com/J-F-Liu/lopdf) | 0.48 | Reads PDF structure on the Rust side, with limits on stream decompression. | MIT |
+| [picamatl](https://github.com/xcheljd/picamatl) | 0.4.12 | Reduce PDF: writes a smaller `{name}_reduced.pdf` in pure Rust, no Ghostscript. | MIT / Apache-2.0 |
 | SyncTeX | from your TeX install | When a `.synctex.gz` sits next to a PDF and the `synctex` program from your TeX distribution is on the PATH, a review can carry a hint of the `.tex` line. pdf-next ships no SyncTeX of its own; without it the hint is simply left out. | (TeX distribution) |
 
 **Building and checking**
 
 | Part | What it does | Licence |
 | --- | --- | --- |
-| [Tauri CLI](https://tauri.app) 2.11.4, run with [Bun](https://bun.sh) | Builds the app and its installers. | MIT / Apache-2.0 |
+| [Tauri CLI](https://tauri.app) 2.13.1, run with [Bun](https://bun.sh) | Builds the app and its installers. | MIT / Apache-2.0 |
 | NSIS (Windows), DMG (macOS), deb, rpm and AppImage (Linux) | The installers Tauri makes. | zlib / various |
 | Node.js | Runs `tools/check_frontend.mjs` and the smoke test. | MIT |
-| [Playwright](https://playwright.dev) 1.63 and [axe-core](https://github.com/dequelabs/axe-core) 4.14 | Browser tests and accessibility checks; test-only, not shipped. | Apache-2.0 / MPL-2.0 |
+| [Playwright](https://playwright.dev) 1.66.1 and [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 | Browser tests and accessibility checks; test-only, not shipped. | Apache-2.0 / MPL-2.0 |
 
-The page itself is plain JavaScript modules, HTML and CSS: no framework and no build step.
+The page uses plain JavaScript modules, HTML and CSS.
+
+For a dependency refresh, run `bun outdated` and check `cargo tree --locked -d`
+in `src-tauri` for duplicate Rust dependencies. Compare the PDF.js release
+with `src/vendor/PDFJS_VERSION`. Pin the archive integrity in
+`tools/update_pdfjs.mjs` and run it with the matching `pdfjs-dist` tarball.
+It checks each local patch against upstream. The font versions and archive
+hashes are in `tools/update_fonts.sh` and `tools/fontsource-integrity.json`.
+After a refresh, run `mise run check` and test the built app.
 
 ## Scope
 
@@ -923,12 +969,12 @@ for following the laws and rules that apply to you. The full terms are in
 pdf-next is not affiliated with or endorsed by Mozilla. PDF.js is © Mozilla and
 contributors, under the Apache License 2.0.
 
-The machine-made Weft, Sans and Heddle fonts come from [machine-made/type](https://github.com/machine-made/type) under the SIL Open Font License 1.1; their licences are in `src/vendor/machine-made-type/`.
+The machine-made Weft, Sans, Heddle and Warp fonts come from [machine-made/type](https://github.com/machine-made/type) under the SIL Open Font License 1.1; their licences are in `src/vendor/machine-made-type/`.
 
 The Monaspace fonts are © 2023 GitHub, from [githubnext/monaspace](https://github.com/githubnext/monaspace) under the SIL Open Font License 1.1; the licence is in `src/vendor/monaspace/OFL.txt`.
 
-The reading fonts (Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope, Space Grotesk) are © their authors, from Google Fonts as packaged by Fontsource, under the SIL Open Font License 1.1; each family's licence and version are in `src/vendor/fonts/<family>/`.
+The reading fonts (Literata, Merriweather, Source Serif 4, Libre Baskerville, Lora, EB Garamond, Crimson Pro, Newsreader, Spectral, STIX Two Text, Atkinson Hyperlegible Next, Lexend, Inter, Source Sans 3, Geist, Manrope, Space Grotesk and Intel One Mono) are © their authors, from Google Fonts as packaged by Fontsource, under the SIL Open Font License 1.1; each family's licence and version are in `src/vendor/fonts/<family>/`.
 
-Markdown code colours come from highlight.js 11.12.0 (BSD 3-Clause, © Ivan Sagalaev and contributors); its licence is in `src/vendor/highlightjs/LICENSE`.
+Markdown code colours come from highlight.js 11.13.0 (BSD 3-Clause, © Ivan Sagalaev and contributors); its licence is in `src/vendor/highlightjs/LICENSE`.
 
 The review before/after uses Google's diff-match-patch 1.0.5 (Apache-2.0, © the diff-match-patch authors); its licence is in `src/vendor/diff-match-patch/LICENSE`.

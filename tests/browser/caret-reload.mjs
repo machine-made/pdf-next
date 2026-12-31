@@ -1,6 +1,6 @@
 // A reload after the file changed on disk: when the caret cannot be placed,
 // the status line keeps the caret-gone message instead of saying "Reloaded".
-// A reload that does place the caret still says "Reloaded".
+// A reload that does place the caret stays quiet.
 import { start } from './harness.mjs';
 
 const gone = 'The text around the caret is gone: click where you want to type';
@@ -43,15 +43,32 @@ const change = (text, revision) => page.evaluate(([text, revision]) => {
 }
 
 {
-  // The caret's own text survives the change, so it is placed again and the reload is named.
+  // The caret's own text survives the change, so it is placed again and the reload stays quiet.
   const p = await spot('Other words', 'end');
   await page.mouse.click(p.x, p.y);
   await page.waitForTimeout(150);
   await change(`${replaced}\nOne more line.\n`, 10);
   await page.waitForTimeout(200);
   const again = await status();
-  ok(again.text === 'Reloaded' && !again.error, `A reload that puts the caret back says Reloaded (${JSON.stringify(again)})`);
+  ok(!again.text && !again.error && !again.on, `A reload that puts the caret back stays quiet (${JSON.stringify(again)})`);
   ok((await page.textContent('#markdown')).includes('One more line.'), 'and shows the newest text');
+}
+
+{
+  // The words survive in source, but a code span cannot take the editing caret.
+  const p = await spot('Other words', 'end');
+  await page.mouse.click(p.x, p.y);
+  await change({
+    raw: '`Other words now.`\n',
+    html: '<p><span class="src" data-line="1"></span><code>Other words now.</code></p>',
+  }, 11);
+  const blocked = await status();
+  ok(blocked.error && blocked.on && blocked.text.includes('caret could not be placed'),
+    'A caret that moved into code is reported');
+  await change(replaced, 12);
+  const recovered = await status();
+  ok(!recovered.text && !recovered.error && !recovered.on,
+    'A successful reload clears the old caret placement error');
 }
 
 {
@@ -65,7 +82,7 @@ const change = (text, revision) => page.evaluate(([text, revision]) => {
   await page.evaluate(([text, revision]) => {
     window.__files['/d/a.md'] = text;
     window.__firstReload = window.__emit('file-changed', { path: '/d/a.md', kind: 'changed', revision });
-  }, ['Brand new words now.\n\nNothing carried over.\n', 11]);
+  }, ['Brand new words now.\n\nNothing carried over.\n', 13]);
   await page.waitForFunction(() => document.getElementById('status')?.textContent === 'The text around the caret is gone: click where you want to type');
   await page.waitForTimeout(100);
   // A caption change reloads the same file without touching the status line.

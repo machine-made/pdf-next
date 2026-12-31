@@ -8,7 +8,8 @@ import { runInNewContext } from 'node:vm';
 import { EventEmitter } from 'node:events';
 import './check_pdf_stream_limits.mjs';
 import { REQUEST_GROUPS, REVIEW_REQUESTS, reviewRequests, requestsLabel, toggleRequest } from '../src/review-requests.mjs';
-import { findAllSpans, findNormalizedSpan, normalizeReviewText, reviewLabel, resolveReviewAnchor, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor, resolveMarkdownReview, selectionContext, madeOnOlderVersion, contextAt, ACTION_LABELS, REVIEW_ACTIONS, REVIEW_STATUSES } from '../src/review-label.mjs';
+import { findAllSpans, findNormalizedSpan, normalizeReviewText, reviewLabel, pdfReviewIndex, resolveReviewAnchor, reviewAction, reviewStatus, reviewColor, sameReviewQuote, reattachedReviewAnchor, resolveMarkdownReview, selectionContext, madeOnOlderVersion, contextAt, ACTION_LABELS, REVIEW_ACTIONS, REVIEW_STATUSES } from '../src/review-label.mjs';
+import { unwrapMarks, updatePdfMarks } from '../src/review-marks.mjs';
 import { paginate, validPageView } from '../src/md-pages.mjs';
 import { blockSpan, deleteEdit, figureWidthEdit, formatEdit, parentheticalEdit, sourceSpan } from '../src/md-edit.mjs';
 import { CARET_MESSAGES, backspaceEdit, continuesTyping, forwardDeleteEdit, insertEdit, nodeAtOffset, offsetInText, relocate } from '../src/caret-edit.mjs';
@@ -36,6 +37,8 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 }
 
 const app = await readFile('src/app.mjs', 'utf8');
+const viewers = await readFile('src/pane-viewers.mjs', 'utf8');
+const reviewMarks = await readFile('src/review-marks.mjs', 'utf8');
 const main = await readFile('src-tauri/src/main.rs', 'utf8');
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 const styles = await readFile('src/style.css', 'utf8');
@@ -52,13 +55,13 @@ assert.match(releaseWorkflow, /run: node tools\/check_frontend\.mjs/,
   'Release builds must run frontend regressions before publishing.');
 // Rust regressions run before every release: in ci.yml, which tag.yml runs
 // before it tags, or in release.yml itself for a tag pushed by hand.
-assert.match(releaseWorkflow, /- name: Rust regressions\n        if: github\.event_name == 'push'\n        working-directory: src-tauri\n        run: cargo test --locked/,
+assert.match(releaseWorkflow, /- name: Rust regressions\n {8}if: github\.event_name == 'push'\n {8}working-directory: src-tauri\n {8}run: cargo test --locked/,
   'A tag pushed by hand runs the Rust regressions in the release build.');
 {
   const tagWorkflow = await readFile('.github/workflows/tag.yml', 'utf8');
   const ciWorkflow = await readFile('.github/workflows/ci.yml', 'utf8');
-  assert.match(tagWorkflow, /  ci:\n[^\n]*\n    uses: \.\/\.github\/workflows\/ci\.yml/, 'tag.yml runs ci.yml.');
-  assert.match(tagWorkflow, /  tag:\n[^\n]*\n    needs: ci\n/, 'tag.yml tags only after ci.yml passed.');
+  assert.match(tagWorkflow, / {2}ci:\n[^\n]*\n {4}uses: \.\/\.github\/workflows\/ci\.yml/, 'tag.yml runs ci.yml.');
+  assert.match(tagWorkflow, / {2}tag:\n[^\n]*\n {4}needs: ci\n/, 'tag.yml tags only after ci.yml passed.');
   assert.match(tagWorkflow, /gh workflow run release\.yml --ref "\$tag"/, 'tag.yml starts the release with workflow_dispatch.');
   assert.match(ciWorkflow, /run: cargo test\b/, 'ci.yml runs the Rust regressions.');
 }
@@ -66,8 +69,8 @@ for (const [job, workflow] of [['release-notes', 'release-notes'], ['install-che
   assert.match(releaseWorkflow, new RegExp(`\\n  ${job}:\\n    needs: [^\\n]*publish[^\\n]*\\n    if: always\\(\\) && needs\\.publish\\.result == 'success'[^\\n]*\\n    uses: \\./\\.github/workflows/${workflow}\\.yml`),
     `release.yml runs ${workflow}.yml once the release is published.`);
 }
-assert.match(releaseWorkflow, /install-check:\n    needs: \[publish, apt, pacman\]/, 'The install check waits for apt and pacman.');
-assert.match(releaseWorkflow, /\n  pacman:\n    needs: \[publish, apt\]\n[^\n]*\n    uses: \.\/\.github\/workflows\/pacman\.yml/, 'release.yml adds the release to the pacman repository after apt.');
+assert.match(releaseWorkflow, /install-check:\n {4}needs: \[publish, apt, pacman\]/, 'The install check waits for apt and pacman.');
+assert.match(releaseWorkflow, /\n {2}pacman:\n {4}needs: \[publish, apt\]\n[^\n]*\n {4}uses: \.\/\.github\/workflows\/pacman\.yml/, 'release.yml adds the release to the pacman repository after apt.');
 {
   const notesWorkflow = await readFile('.github/workflows/release-notes.yml', 'utf8');
   assert.match(notesWorkflow, /paths: \[CHANGELOG\.md,/, 'Release notes follow CHANGELOG.md changes on main.');
@@ -215,7 +218,8 @@ assert.match(releaseWorkflow, /\n  pacman:\n    needs: \[publish, apt\]\n[^\n]*\
 // Exercise the shipped renderer, including cancellation before the first draw.
 // An incomplete bounds cache must never suppress a later valid drawing operation.
 {
-  const prelude = `Map.prototype.getOrInsertComputed = function(key, create) {
+  // Node 22 and 24 lack both methods. PDF.js uses a WeakMap for canvas paths.
+  const prelude = `for (const collection of [Map, WeakMap]) collection.prototype.getOrInsertComputed ??= function(key, create) {
     if (!this.has(key)) this.set(key, create(key));
     return this.get(key);
   }; class Iterator {}`;
@@ -226,9 +230,9 @@ assert.match(releaseWorkflow, /\n  pacman:\n    needs: \[publish, apt\]\n[^\n]*\
     console, setTimeout, clearTimeout, DOMMatrix: class {},
   });
   const transport = {
-    commonObjs: {}, getRenderingIntent: () => ({ renderingIntent: 1, cacheKey: 'display' }),
+    commonObjs: {}, waitForGPU: async () => {}, getRenderingIntent: () => ({ renderingIntent: 1, cacheKey: 'display' }),
     getOptionalContentConfig: () => Promise.resolve({ renderingIntent: 1 }),
-    canvasFactory: {}, filterFactory: {},
+    canvasFactory: { getNoAlphaContext: (canvas) => canvas.getContext("2d", { alpha: false }) }, filterFactory: {},
   };
   const page = new core.PDFPageProxy(0, {}, transport, null);
   page._pumpOperatorList = function({ cacheKey }) {
@@ -452,7 +456,7 @@ function appFunction(name, next, context, source = app) {
     state, ui: { markdown: {}, markdownRaw: {}, markdownStage: stage }, markFigures() {},
     releaseDocument: async () => {},
     invoke: async () => ({ html: '<p>new</p>', raw: 'new' }),
-    embedMarkdownImages() {}, colourCode() {},
+    embedMarkdownImages() {}, codeFor: () => null,
     setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {}, restoreMarkdownCaret() {},
     markdownBlocks: () => texts.map((text) => ({ text })),
     changedIndices: diff,
@@ -556,7 +560,7 @@ function appFunction(name, next, context, source = app) {
   const marks = Array.from({ length: 50 }, () => ({ parentNode: parent, firstChild: null, remove() {} }));
   const other = { insertBefore() {}, normalize() { joins += 100; } };
   marks.push({ parentNode: other, firstChild: null, remove() {} });
-  appFunction('unwrapMarks', '/// A target is an instruction', { })({ querySelectorAll: () => marks }, 'mark');
+  unwrapMarks({ querySelectorAll: () => marks }, 'mark');
   assert.equal(joins, 101, 'Each parent is normalized exactly once.');
 }
 
@@ -572,9 +576,9 @@ function appFunction(name, next, context, source = app) {
       at,
     },
   }));
-  const wrap = appFunction('wrapSpanParts', 'function wrapPdfQuote', {
-    offsetsInPart: (part) => [0, 4],
-  });
+  const wrap = appFunction('wrapSpanParts', '/// The article', {
+    offsetsInPart: () => [0, 4],
+  }, reviewMarks);
   const first = wrap({ contains: () => true }, parts, { start: 50_001, end: 50_012 }, () => ({
     appendChild(node) { wrapped.push(node.at); },
   }));
@@ -586,8 +590,11 @@ function appFunction(name, next, context, source = app) {
 // Text for matching: badges are not text, inline markup does not add spaces, blocks do.
 {
   const node = (text, parent) => ({ textContent: text, parentElement: parent });
-  const element = ({ block = null, badge = false } = {}) => ({
-    closest: (selector) => (selector.includes('review-nos') ? (badge ? {} : null) : block),
+  const element = ({ block = null, badge = false, item = null } = {}) => ({
+    closest(selector) {
+      if (selector === '.review-nos') return badge ? {} : null;
+      return selector === 'p' ? block : item;
+    },
   });
   const p1 = element({ block: 'p1' });
   const bold = element({ block: 'p1' });
@@ -599,11 +606,13 @@ function appFunction(name, next, context, source = app) {
     BLOCK_ELEMENTS: 'p',
     NodeFilter: { SHOW_TEXT: 4 },
     document: { createTreeWalker: () => { let at = 0; return { nextNode: () => nodes[at++] ?? null }; } },
-  })({}, inline);
+  }, reviewMarks)({}, inline);
   assert.equal(collect(true).joined, 'wake is long and next',
     'Inline markup runs together, a space stays where the source has one, and a block ends with a space.');
   assert.equal(collect(false).joined, 'wa ke is long and next', 'PDF text spans are still separated.');
   assert.equal(collect(true).parts.length, 6, 'Whitespace and badges make no parts.');
+  nodes.splice(0, nodes.length, node('Wa', p1), node('KE', element({ item: p1 })), node('s', p1), node('Next', p2));
+  assert.equal(collect(false).joined, 'wakes next', 'A review splitting one PDF.js item must leave subsequent offsets intact.');
 }
 
 // Markdown reviews are located by the text around the quote.
@@ -727,7 +736,7 @@ for (const kind of ['markdown', 'pdf']) {
       state, ui: { reviewList: list, reviewCount: element() },
       document: { activeElement: null, createElement: element, createTextNode: (text) => text },
       draftsForPath: () => new Map(), pendingComments: new Map(), commentDraftKey: () => 'k',
-      reviewStateKey: (path, id) => `${path}\u0000${id}`, reviewTint: () => 1, makeReviewBadge: element,
+      reviewStateKey: (path, id) => `${path}\u0000${id}`, reviewColor: () => 1, makeReviewBadge: element,
       formatSelection: () => 'a.md:1', reviewAction, reviewStatus, madeOnOlderVersion, ACTION_LABELS, reviewRequests, requestsLabel,
       scheduleCommentSave() {}, flushCommentSave() {}, discardReviewDraft() {}, saveDraftAfterConflict() {},
       patchReview() {}, deleteReview() {}, selectReview() {}, jumpToReview() {}, reattachReview() {}, setStatus() {},
@@ -771,11 +780,12 @@ for (const kind of ['markdown', 'pdf']) {
     wrapSpanParts: (root, parts, span) => { calls.push(['span', span.start]); return { parentElement: null }; },
     markdownReviewMark: () => ({}),
     markdownBadgeHost: () => null,
-    paintMarkdownByLines: (review) => { calls.push(['lines', review.id]); return null; },
+    paintMarkdownByLines: (article, review) => { calls.push(['lines', review.id]); return null; },
     placeMarkdownBadge() {},
     contextAt, atRange: (line) => ({ line }), lineNear: () => 1,
     window: { setTimeout() {}, clearTimeout() {} },
   };
+  context.wrapReviewSpans = appFunction('wrapReviewSpans', 'export function paintMarkdownCopy(', context, reviewMarks);
   const paint = appFunction('paintMarkdownMarks', 'function paintReviewMarks', context);
   const at = { line: 1 };
   state.reviews = [
@@ -819,7 +829,7 @@ for (const kind of ['markdown', 'pdf']) {
     state, ui: { markdown: article, markdownRaw: {}, markdownStage: { scrollHeight: 1000 } },
     releaseDocument: async () => {},
     invoke: async () => ({ html: '<p>new</p>', raw: 'new', digest: 'sha256:aa' }),
-    embedMarkdownImages() {}, colourCode() {}, setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {},
+    embedMarkdownImages() {}, codeFor: () => null, setRaw() {}, setMarkdownScale() {}, paginateMarkdown() {},
     restoreMarkdownCaret() {},
     markdownBlocks: () => [], changedIndices() {}, highlightChangedBlocks() {},
     MARKDOWN_WINDOW_WIDTH: 780,
@@ -1315,7 +1325,7 @@ for (const pauseAt of ['save', 'close']) {
 
 {
   const state = {
-    file: { kind: 'pdf', revision: 1 }, reviewLocations: new Map(), generation: 1,
+    file: { kind: 'pdf', revision: 1 }, document: {}, reviewLocations: new Map(), generation: 1,
     reviews: [{ id: 'r1', at: { page: 1, end: 4_294_967_295 }, quote: 'quote' }],
   };
   let visited = 0;
@@ -1323,26 +1333,126 @@ for (const pauseAt of ['save', 'close']) {
     state,
     pdfPaintSerial: 0,
     reviewStateKey: (path, id) => `${path}\u0000${id}`,
-    pdfDocumentDigest: async () => 'sha256:test',
-    reviewAction,
-    reviewStatus,
-    resolveReviewAnchor,
-    renderReviewList() {},
-    pdfViewer: { pagesCount: 3 },
-    pdfReviewTextPages: async () => [
-      { page: 1, text: 'quote' }, { page: 2, text: 'other' }, { page: 3, text: 'else' },
-    ],
-    ui: { viewer: {
-      querySelectorAll: () => [],
-      querySelector: () => {
-        visited += 1;
-        assert.ok(visited <= 3, 'An imported review must not scan beyond the PDF page count.');
-        return null;
-      },
+    pdfDocumentDigest() { assert.fail('A text-only review needs no PDF bytes.'); },
+    updatePdfMarks, renderReviewList() {},
+    pdfViewer: { pagesCount: 3, getPageView(index) {
+      visited += 1;
+      assert.equal(index, 0, 'Only the matched page needs a lookup.');
+      return null;
     } },
+    pdfReviewIndex: async () => (review) => resolveReviewAnchor([
+      { page: 1, text: 'quote' }, { page: 2, text: 'other' }, { page: 3, text: 'else' },
+    ], review.quote, review.anchor),
   });
   await paint();
   assert.equal(visited, 1, 'The stored end page cannot expand work beyond its unique text match.');
+}
+
+// A transient digest failure must disable coordinates only, never exact quotes.
+{
+  const anchor = { documentRevision: 'sha256:old', position: { page: 2, x: 8, y: 9 } };
+  const state = {
+    file: { kind: 'pdf' }, document: {}, generation: 2,
+    reviews: [{ id: 'r1', quote: 'still here', anchor }, { id: 'r2', quote: 'gone', anchor }],
+  };
+  let rendered = 0;
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0, updatePdfMarks,
+    reviewStateKey: (_, id) => id,
+    pdfDocumentDigest: async () => { throw new Error('file being rebuilt'); },
+    pdfReviewIndex: async () => (review) => resolveReviewAnchor([{ page: 1, text: 'still here' }], review.quote),
+    pdfViewer: { pagesCount: 2, getPageView: () => null },
+    renderReviewList() { rendered += 1; },
+  });
+  await paint();
+  assert.deepEqual([...state.pdfMarks.keys()], [1]);
+  assert.equal(state.reviewLocations.get('r1'), 'located');
+  assert.equal(state.reviewLocations.get('r2'), 'unlocated');
+  assert.equal(rendered, 1);
+}
+
+// A read started on the previous document cannot replace marks in the next.
+{
+  const state = { file: { kind: 'pdf' }, document: {}, generation: 1, reviews: [{ quote: 'old' }] };
+  let finish;
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0,
+    pdfReviewIndex: () => new Promise((resolve) => { finish = resolve; }),
+    updatePdfMarks() { assert.fail('Late extraction must not touch the new document.'); },
+  });
+  const pending = paint();
+  state.generation += 1;
+  state.document = {};
+  state.pdfMarks = null;
+  finish(() => ({ status: 'located', page: 1 }));
+  await pending;
+  assert.equal(state.pdfMarks, null);
+}
+
+// Concurrent paints share extraction. Review records and document revisions
+// are independent cache keys, even when a review keeps its id.
+{
+  let reads = 0;
+  const pdf = { numPages: 2, getPage: (page) => ({
+    getTextContent() {
+      reads += 1;
+      return { items: [{ str: page === 1 ? 'One' : 'Two' }, {}, { str: '   WORDS' }] };
+    },
+  }) };
+  const [locate, again] = await Promise.all([pdfReviewIndex(pdf), pdfReviewIndex(pdf)]);
+  assert.equal(reads, 2);
+  const review = { id: 'r1', quote: 'two words' };
+  assert.equal(locate(review).page, 2);
+  assert.equal(again(review), locate(review));
+  assert.equal(locate({ ...review, quote: 'one words' }).page, 1);
+  assert.equal((await pdfReviewIndex({ ...pdf, numPages: 1 }))(review).status, 'unlocated');
+  const retry = { numPages: 1, getPage() { throw new Error('read failed'); } };
+  assert.equal(await pdfReviewIndex(retry), null);
+  retry.getPage = pdf.getPage;
+  assert.equal((await pdfReviewIndex(retry))({ quote: 'one words' }).page, 1);
+
+  const visited = [];
+  const long = { numPages: 400, getPage(page) {
+    visited.push(page);
+    return { getTextContent() {
+      if (page === 399 && visited.length === 399) throw new Error('temporary read error');
+      return { items: [{ str: 'page ' + page }] };
+    } };
+  } };
+  assert.equal(await pdfReviewIndex(long), null);
+  const [recovered, shared] = await Promise.all([pdfReviewIndex(long), pdfReviewIndex(long)]);
+  assert.equal(recovered({ quote: 'page 398' }).page, 398);
+  assert.equal(shared({ quote: 'page 400' }).page, 400);
+  assert.deepEqual(visited.slice(399), [399, 400], 'Concurrent retries resume at the failed page.');
+}
+
+// Removing the last review clears old marks without reading the entire PDF.
+{
+  const state = { file: { kind: 'pdf' }, document: {}, reviews: [], reviewLocations: new Map([['r1', 'found']]) };
+  const calls = [];
+  const marked = () => new Map([[7, [{}, {}, {}]]]);
+  state.pdfMarks = marked();
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0, updatePdfMarks,
+    renderReviewList() { calls.push('list'); },
+    pdfDocumentDigest() { calls.push('digest'); },
+    pdfReviewIndex() { calls.push('extract'); return null; },
+    pdfViewer: { pagesCount: 400, getPageView(index) {
+      calls.push(index);
+      return { div: { querySelectorAll(selector) { calls.push(selector); return []; } } };
+    } },
+  });
+  await paint();
+  assert.deepEqual(calls, [6, '.review-no, .review-nos', 'review-q'], 'Only the previously marked page is cleaned, once.');
+  assert.equal(state.reviewLocations.size, 0);
+  calls.length = 0;
+  state.pdfMarks = marked();
+  state.reviews = [{ quote: 'other text' }];
+  state.reviewLocations.set('r2', 'located');
+  await paint();
+  assert.deepEqual(calls, ['extract', 6, '.review-no, .review-nos', 'review-q', 'list'], 'Failed extraction clears stale marks and refreshes their status.');
+  assert.equal(state.reviewLocations.size, 0);
+  assert.equal(state.pdfMarks, null, 'The next layer may retry a failed read.');
 }
 
 {
@@ -1427,6 +1537,7 @@ for (const release of ['0.9.0', '0.9.1']) {
   assert.equal(statuses[0].message, 'Could not render PDF: PDF decoded stream byte limit exceeded');
   assert.equal(statuses[0].options.error, true);
   assert.equal(statuses[0].options.sticky, true);
+  assert.equal(statuses[0].options.fileStatus, true, 'A successful file reload clears a previous PDF render error.');
 }
 assert.match(
   app,
@@ -1450,7 +1561,7 @@ assert.match(app, /enableOptimizedPartialRendering: true/,
   'High-density detail rendering must skip drawing operations outside the visible crop.');
 assert.match(
   app,
-  /const pdfWorker = new PDFWorker\(\);[\s\S]*?worker: pdfWorker,/,
+  /pdfWorker \?\?= new PDFWorker\(\);[\s\S]*?worker: pdfWorker,/,
   'One shared worker: getDocument would otherwise spawn a thread per reload.',
 );
 assert.match(
@@ -1925,6 +2036,14 @@ assert.equal(
   'windows/installer.nsi',
   'The Windows NSIS bundle must use the patched installer template.',
 );
+assert.ok(nsisTemplate.includes('!include "Win\\RestartManager.nsh"'),
+  'Tauri 2.13 requires the Windows Restart Manager macros.');
+const runningChecks = nsisTemplate.match(/^ *!insertmacro CheckIfAppIsRunning .+$/gm) ?? [];
+assert.equal(runningChecks.length, 2, 'Setup and removal both check for a running copy.');
+for (const check of runningChecks) {
+  assert.equal(check.trim(), '!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
+    'Restart Manager needs the full path of the installed executable.');
+}
 assert.match(
   nsisTemplate,
   /Function ResolvePreviousInstallDir/,
@@ -2133,6 +2252,15 @@ assert.match(
   /<link rel="stylesheet" href="\.\/vendor\/math-core\/mathmlfixes\.css" \/>/,
   'The math stylesheet (equation fixes for MathML) must be linked.',
 );
+{
+  const dir = 'src/vendor/machine-made-type';
+  const list = await readFile(dir + '/VERSION', 'utf8');
+  const hashes = [...list.matchAll(/^ {2}([0-9a-f]{64}) {2}(\S+)$/gm)];
+  assert.deepEqual(hashes.map((m) => m[2]).sort(), (await readdir(dir)).filter((name) => name !== 'VERSION').sort());
+  for (const [, hash, file] of hashes) {
+    assert.equal(createHash('sha256').update(await readFile(dir + '/' + file)).digest('hex'), hash, file);
+  }
+}
 for (const file of [
   'math-core/mathmlfixes.css',
   'math-core/NewCMMath-Book.woff2',
@@ -2142,6 +2270,11 @@ for (const file of [
   'machine-made-type/MachineMadeSans-Variable.woff2',
   'machine-made-type/MachineMadeSans-Italic-Variable.woff2',
   'machine-made-type/MachineMadeHeddle-Variable.woff2',
+  'machine-made-type/MachineMadeWarp-Regular.woff2',
+  'machine-made-type/MachineMadeWarp-Italic.woff2',
+  'machine-made-type/MachineMadeWarp-Bold.woff2',
+  'machine-made-type/MachineMadeWarp-BoldItalic.woff2',
+  'machine-made-type/OFL-Warp.txt',
   'machine-made-type/OFL-Weft.txt',
   'machine-made-type/OFL-Sans.txt',
   'machine-made-type/OFL-Heddle.txt',
@@ -2312,7 +2445,7 @@ assert.match(app, /textContent = 'Copy draft'[\s\S]*?textContent = 'Discard draf
   'A draft for a removed record can be copied or discarded without recreating the review.');
 assert.match(
   app,
-  /async function reloadReviewsFromDisk\(\) \{\s*await loadReviews\(\{ fromDisk: true \}\)/,
+  /async function reloadReviewsFromDisk\(\) \{\s*await loadReviews\(\)/,
   'An agent write must load disk first, not flush a panel draft over it.',
 );
 assert.doesNotMatch(
@@ -2423,14 +2556,9 @@ assert.match(
   'The comment box sits on the selection, not pinned to the toolbar corner.',
 );
 assert.match(
-  app,
-  /function wrapPdfQuote\([\s\S]*?wrapQuoteFragments\(layer, quote, id/,
-  'A quote that spans PDF.js nodes must still receive a tint.',
-);
-assert.match(
-  app,
-  /createElement\(asMark \? 'mark' : 'review-q'\)/,
-  'PDF quotes wrap matched glyphs in <review-q>, not a textLayer span.',
+  reviewMarks,
+  /wrapSpanParts\(root, parts, found, [\s\S]*?createElement\('review-q'\)/,
+  'A PDF quote spanning several nodes uses review-q for each matched fragment.',
 );
 assert.match(
   styles,
@@ -2448,7 +2576,7 @@ assert.deepEqual(
 assert.equal(findNormalizedSpan('nope', 'missing phrase here'), null);
 assert.equal(findNormalizedSpan('repeat quote repeat quote', 'repeat quote'), null,
   'A repeated full quote is ambiguous; never fall back to its first occurrence.');
-assert.deepEqual(reviewLabel({ id: 'r17', at: { page: 4 } }, []), 'r17',
+assert.deepEqual(reviewLabel({ id: 'r17', at: { page: 4 } }), 'r17',
   'Review badges use stable IDs, independent of location and list order.');
 assert.equal(reviewAction({ comment: 'please delete this' }), 'improve',
   'Legacy comments never imply the Delete action.');
@@ -2472,7 +2600,7 @@ assert.equal(new Set(Array.from({ length: 16 }, (_, i) => reviewColor({ id: `r${
 assert.equal(new Set(Array.from({ length: 30 }, (_, i) => reviewColor({ id: `r${i + 1}` })).slice(0, 16)).size, 16,
   'Thirty reviews can use every available tint while stable IDs keep badge identity.');
 const thirtyIds = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}` }));
-assert.equal(new Set(thirtyIds.map((review) => reviewLabel(review, thirtyIds))).size, 30,
+assert.equal(new Set(thirtyIds.map(reviewLabel)).size, 30,
   'Thirty review badges remain individually addressable.');
 assert.equal(new Set([...thirtyIds].reverse().map((review) => `${review.id}:${reviewColor(review)}`)).size, 30,
   'Stable review color assignments do not depend on list order.');
@@ -2536,7 +2664,7 @@ assert.notEqual(reviewStateKey('a.pdf', 'r1'), reviewStateKey('b.pdf', 'r1'),
 }
 {
   // PDF.js 6.3.289 text items for a pdflatex page with \emph{non}linear and
-  // $u_\tau$, joined with spaces as pdfReviewTextPages joins them.
+  // $u_\tau$, joined with spaces as the PDF index joins them.
   const items = ['The', ' ', 'non', 'linear term dominates when the friction velocity', ' ', 'u', 'τ',
     ' ', 'grows large. We', 'measure the Reynolds number', ' ', 'Re', 'τ', ' ', '= 180 in the channel.', '1'];
   const pages = [{ page: 1, text: items.join(' ') }];
@@ -2559,6 +2687,9 @@ assert.notEqual(reviewStateKey('a.pdf', 'r1'), reviewStateKey('b.pdf', 'r1'),
   }).status, 'located', 'Context still selects one candidate when spaces are ignored.');
 }
 {
+  // Overlapping loose candidates advance their starts and ends separately.
+  assert.deepEqual(resolveReviewAnchor([{ page: 1, text: 'a b a b a tail' }], 'aba', { suffix: 'tail' }),
+    { status: 'located', page: 1, start: 4, end: 9 });
   const prefix = 'p'.repeat(48);
   const suffix = 's'.repeat(48);
   const anchor = { prefix: `ignored ${prefix}`, suffix: `${suffix} ignored` };
@@ -2816,7 +2947,7 @@ for (const [kind, signature, panels, paints] of [
 // A target aimed at Markdown leaves find marks alone, so the counter stays true.
 {
   const selectors = [];
-  await appFunction('applyTarget', '/// Replace each element', {
+  await appFunction('applyTarget', '/// A target is an instruction', {
     state: { file: { kind: 'markdown' } }, ui: { markdown: {} }, nav: { push() {} },
     setRaw() {}, unwrapMarks: (root, selector) => selectors.push(selector),
   })({ line: null, search: null, page: null });
@@ -2830,34 +2961,17 @@ assert.match(
 );
 assert.match(
   app,
-  /function reviewTint\(review\)[\s\S]*?REVIEW_TINTS/,
+  /row\.dataset\.reviewTint = String\(reviewColor\(review\)\)/,
   'Review marks use the persisted color from the record.',
 );
-assert.match(
-  app,
-  /PDF\.js styles[\s\S]*?position:absolute[\s\S]*?nested span/,
-  'PDF quote wash must not nest a span inside the textLayer.',
-);
 {
-  const wrap = app.match(/function wrapQuoteFragments\([\s\S]*?\nfunction wrapPdfQuote/)?.[0] || '';
-  assert.ok(wrap, 'wrapQuoteFragments must sit next to wrapPdfQuote.');
-  assert.doesNotMatch(
-    wrap,
-    /createElement\('span'\)/,
-    'A nested textLayer span becomes position:absolute and washes the whole line.',
-  );
-  assert.doesNotMatch(
-    wrap,
-    /createElement\('mark'\)/,
-    'Wrapping PDF.js text in bare createElement(mark) is only for markdown via asMark.',
-  );
-  assert.match(wrap, /'review-q'/, 'PDF path creates <review-q>.');
+  const wrap = reviewMarks.slice(reviewMarks.indexOf('// Match before splitting'), reviewMarks.indexOf('export function paintMarkdownCopy('));
+  assert.match(wrap, /PDF\.js styles[\s\S]*?position:absolute[\s\S]*?nested span/);
+  assert.doesNotMatch(wrap, /createElement\('(span|mark)'\)/, 'PDF.js text must never be wrapped in a span or a Markdown mark.');
+  assert.match(wrap, /createElement\('review-q'\)/);
 }
-assert.match(
-  app,
-  /function wrapQuoteIn\([\s\S]*?asMark: true/,
-  'Markdown quotes wrap the matched words.',
-);
+assert.match(reviewMarks, /function wrapQuoteIn\([\s\S]*?wrapSpanParts\(root, parts, span, \(\) => markdownReviewMark\(review\)/,
+  'Legacy Markdown quotes still wrap only the matched words.');
 assert.match(
   styles,
   /\[data-review-tint='1'\][\s\S]*?\[data-review-tint='16'\]/,
@@ -3033,8 +3147,8 @@ for (const source of [
     run(probe);
     assert.notEqual(probe.html, null, `${lang(tag)} must reach a registered grammar.`);
   }
-  assert.match(app, /^import \{ colourCode \} from '\.\/code-colour\.mjs';$/m);
-  assert.match(app, /embedMarkdownImages\(ui\.markdown, file\.revision\);\n\s+colourCode\(ui\.markdown\);/,
+  assert.match(app, /html\.includes\('class="language-'\) \? import\('\.\/code-colour\.mjs'\) : null/);
+  assert.match(app, /embedMarkdownImages\(ui\.markdown, file\.revision\);\n\s+code\?\.colourCode\(ui\.markdown\);/,
     'Colour runs on the fresh article, before anything reads its blocks or paginates it.');
   assert.doesNotMatch(app, /colourCode\(ui\.markdownRaw\)/, 'Raw mode is never coloured.');
 
@@ -3081,7 +3195,16 @@ for (const source of [
   }
 }
 
+// The annotation layer constructs image names that never appear in CSS.
+assert.ok(app.includes("imageResourcesPath: vendorUrl('web/images/')"), 'PDF notes use the bundled image directory.');
+const annotationIcons = ['check', 'comment', 'help', 'insert', 'key', 'newparagraph', 'noicon',
+  'note', 'paperclip', 'paragraph', 'pushpin'].map((name) => 'annotation-' + name + '.svg');
+for (const file of annotationIcons) await access('src/vendor/pdfjs/web/images/' + file);
 const viewerCss = await readFile('src/vendor/pdfjs/web/pdf_viewer.css', 'utf8');
+for (const file of await readdir('src/vendor/pdfjs/web/images')) {
+  assert.ok(annotationIcons.includes(file) || [viewerCss, pdfViewerSource, pdfCoreSource].some((text) => text.includes(file)),
+    'Unused PDF.js viewer image: ' + file);
+}
 for (const match of viewerCss.matchAll(/url\(["']?(images\/[^)'"\s]+)["']?\)/g)) {
   await access(`src/vendor/pdfjs/web/${match[1]}`);
 }
@@ -3444,7 +3567,7 @@ for (const action of REVIEW_ACTIONS) {
 
 // machine-made type: every face the menus offer is declared, and Settings
 // mirrors the toolbar menus and keeps its own preferences.
-for (const [value, family] of [['weft', 'machine-made Weft'], ['mm-sans', 'machine-made Sans'], ['heddle', 'machine-made Heddle']]) {
+for (const [value, family] of [['weft', 'machine-made Weft'], ['mm-sans', 'machine-made Sans'], ['heddle', 'machine-made Heddle'], ['warp', 'machine-made Warp']]) {
   assert.match(page, new RegExp(`<option value="${value}">`), `${value} is in the font menu.`);
   assert.match(styles, new RegExp(`#markdown\\[data-font="${value}"\\] \\{\\s*--article-font: "${family}"`));
   assert.match(styles, new RegExp(`@font-face \\{\\s*font-family: "${family}";`), `${family} has a font face.`);
@@ -3473,8 +3596,8 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
   };
   const reading = [...group('Serif'), ...group('Sans')];
   assert.deepEqual(reading.map(([, name]) => name), ['Literata', 'Merriweather', 'Source Serif 4', 'Libre Baskerville', 'Lora', 'EB Garamond',
-    'Crimson Pro', 'Newsreader', 'Spectral', 'Atkinson Hyperlegible Next', 'Lexend', 'Inter', 'Source Sans 3', 'Geist', 'Manrope', 'Space Grotesk'],
-  'The reading fonts are offered as nine serifs and seven sans faces.');
+    'Crimson Pro', 'Newsreader', 'Spectral', 'STIX Two Text', 'Atkinson Hyperlegible Next', 'Lexend', 'Inter', 'Source Sans 3', 'Geist', 'Manrope', 'Space Grotesk'],
+  'The reading fonts are offered as ten serifs and seven sans faces.');
   assert.deepEqual(group('System').map(([value]) => value), ['serif', 'sans', 'mono'], 'System fonts: Serif, Sans, Mono.');
   // Each reading font is vendored with its licence and a VERSION (pinned in
   // tools/update_fonts.sh, every file hashed), declared in fonts.css with its
@@ -3482,14 +3605,15 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
   assert.match(page, /<link rel="stylesheet" href="\.\/vendor\/fonts\/fonts\.css" \/>/, 'The reading fonts stylesheet is linked.');
   const faces = await readFile('src/vendor/fonts/fonts.css', 'utf8');
   const updater = await readFile('tools/update_fonts.sh', 'utf8');
-  for (const [value, family] of reading) {
+  const generated = [...reading, ['intel-one-mono', 'Intel One Mono']];
+  for (const [value, family] of generated) {
     const dir = `src/vendor/fonts/${value}`;
     assert.match(await readFile(`${dir}/OFL.txt`, 'utf8'), /SIL Open Font License, Version 1\.1/, `${family} ships its OFL licence.`);
     const list = await readFile(`${dir}/VERSION`, 'utf8');
     const pinned = new RegExp(`^(@fontsource(?:-variable)?/${value})@(\\d+\\.\\d+\\.\\d+)\\|${family}\\|`, 'm').exec(updater);
     assert.ok(pinned, `tools/update_fonts.sh pins ${family}.`);
     assert.ok(list.startsWith(`${family} (`) && list.includes(`Source: npm ${pinned[1]} ${pinned[2]} `), `${family} VERSION names its package and version.`);
-    const hashes = [...list.matchAll(/^  ([0-9a-f]{64})  (\S+)$/gm)];
+    const hashes = [...list.matchAll(/^ {2}([0-9a-f]{64}) {2}(\S+)$/gm)];
     const woff2 = (await readdir(dir)).filter((name) => name.endsWith('.woff2'));
     assert.deepEqual(hashes.map((m) => m[2]).sort(), ['OFL.txt', ...woff2].sort(), `${family} VERSION hashes every file.`);
     assert.ok(woff2.length && woff2.every((name) => /-latin(-ext)?-/.test(name)), `${family} ships the latin and latin-ext subsets only.`);
@@ -3503,11 +3627,15 @@ assert.ok(styles.split('\n').filter((line) => line.includes('ui-monospace')).eve
       assert.ok(file?.startsWith(`${value}/`) && woff2.includes(file.slice(value.length + 1)), `${family} @font-face points at a vendored file (${file}).`);
       assert.match(rule, /unicode-range: U\+/, `${family} @font-face keeps its unicode-range.`);
     }
+    if (value === 'intel-one-mono') {
+      assert.ok(styles.includes(':root[data-code-font="intel-one-mono"] { --code-font: "Intel One Mono", ui-monospace'));
+      continue;
+    }
     const rule = new RegExp(`#markdown\\[data-font="${value}"\\] \\{\\s*--article-font: "${family}", [^;]*(serif|sans-serif);([^}]*)\\}`).exec(styles);
     assert.ok(rule, `${family} has a data-font rule with fallbacks.`);
     assert.equal(/font-optical-sizing: auto;/.test(rule[2]), woff2.some((name) => name.includes('-opsz-')), `${family}: optical sizing follows its opsz axis.`);
   }
-  assert.deepEqual((await readdir('src/vendor/fonts')).filter((name) => name !== 'fonts.css').sort(), reading.map(([value]) => value).sort(),
+  assert.deepEqual((await readdir('src/vendor/fonts')).filter((name) => name !== 'fonts.css').sort(), generated.map(([value]) => value).sort(),
     'src/vendor/fonts holds exactly the offered reading fonts.');
 }
 // Monaspace Krypton and Radon were removed in 0.18: no file, rule, menu or
@@ -3574,9 +3702,8 @@ assert.match(page, /<script src="\.\/vendor\/dockview\/dockview-core\.min\.noSty
   assert.ok(!/markdownStageSplit|splitDivider/.test(page), 'The old split view is gone.');
   // Panes that are not live: their own PDF viewer on the one worker, freed
   // whenever a copy leaves its pane; review marks; a drag that goes on live.
-  const viewers = await readFile('src/pane-viewers.mjs', 'utf8');
   assert.match(app, /const paneViewers = createPaneViewers\(\{\s*load: loadPdf,/, 'Pane viewers load through the app loader.');
-  assert.match(app, /function loadPdf\(url\) \{\s*return getDocument\(\{[\s\S]*?worker: pdfWorker,/, 'Pane viewers share the one worker.');
+  assert.match(app, /function loadPdf\(url\) \{\s*pdfWorker \?\?= new PDFWorker\(\);\s*return getDocument\(\{[\s\S]*?worker: pdfWorker,/, 'Pane viewers share the one worker.');
   assert.match(viewers, /dispose\(\) \{[\s\S]*?setDocument\(null\)[\s\S]*?abort\.abort\(\);[\s\S]*?task\?\.destroy\(\)/,
     'A pane viewer drops its pages, its listeners and its document.');
   assert.match(viewers, /viewer\.setDocument\(pdf\);\s*changes\?\.load\(pdf, path\);\s*void previous\?\.destroy\(\);/, 'A pane reload destroys the document it replaces.');
@@ -3588,7 +3715,7 @@ assert.match(page, /<script src="\.\/vendor\/dockview\/dockview-core\.min\.noSty
   }
   assert.match(app, /function watchVisiblePanes\(\) \{[\s\S]*?paneViewers\.keep\(paths\);/, 'A pane showing another file frees its viewer.');
   assert.match(app, /if \(paneViewers\.reload\(path, url\)\) \{\s*paneViewers\.setReviews\(path, reviews\);/, 'A PDF pane follows its file and its reviews.');
-  assert.match(app, /paintMarkdownCopy\(article, reviews,/, 'A Markdown copy shows its review marks.');
+  assert.match(app, /paintMarkdownCopy\(article, reviews\)/, 'A Markdown copy shows its review marks.');
   assert.match(app, /paneViewers\.cleanup\(\);\s*try \{\s*await state\.document\?\.cleanup\(\);/, 'A hidden window frees pane caches too.');
   assert.match(viewers, /cover\.addEventListener\('pointerdown', \(event\) => \{\s*event\.preventDefault\(\);\s*dragIntoLive\(event, onPick\);/,
     'A press on a copy makes it live and the drag goes on as a selection.');
@@ -3947,6 +4074,12 @@ await access('tests/browser/run.mjs');
 // 0.18: what a rebuild changed, colours that survive Night, panes that fill the window.
 {
   const colours = await readFile('src/page-colors.mjs', 'utf8');
+  const { pageText, sourcePosition } = await import('../src/pdf-changes.mjs');
+  const items = ['', ' A\t  B\n', '', ' \u00a0', '𐐀c', '\r\fd  '];
+  assert.equal(pageText(items), 'A B 𐐀c d');
+  assert.equal(pageText([' ', '\n']), '');
+  const position = sourcePosition(items);
+  assert.deepEqual([0, 0, 2, 4, 6, 8].map(position), [[1, 1], [1, 1], [1, 5], [4, 0], [4, 2], [5, 2]]);
   const changes = await readFile('src/pdf-changes.mjs', 'utf8');
   const panesSource = await readFile('src/panes.mjs', 'utf8');
   assert.doesNotMatch(app, /pageColors/, 'Every webview draws plain pages; pdf-next recolours them itself.');
@@ -3977,6 +4110,12 @@ console.log(`Frontend contracts passed (PDF.js ${vendored}).`);
     assert.ok(readme.includes(line) && decoded.includes(line), `The README and the website both say: ${line}`);
   }
   assert.ok(site.includes('{{version}}'), 'The website names the version through {{version}}, filled in by pages.yml.');
+  for (const family of ['Sans', 'Weft']) {
+    for (const file of [`MachineMade${family}-Variable.woff2`, `OFL-${family}.txt`]) {
+      const bundled = await readFile(`src/vendor/machine-made-type/${file}`);
+      assert.ok(bundled.equals(await readFile(`site/fonts/${file}`)), `Refresh ${file} with tools/update_mm_fonts.sh.`);
+    }
+  }
   for (const match of site.matchAll(/(?:src|href)="((?:shots|fonts)\/[^"]+|icon\.png)"/g)) await access(`site/${match[1]}`);
   // Every shot on the page is one tools/screenshots.mjs takes, so a release can
   // replace it; the committed ones are the fallback.

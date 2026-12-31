@@ -1,10 +1,10 @@
-Libre Baskerville (variable WOFF2: wght 400-700; normal and italic; latin and latin-ext subsets),
-SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets of Google Fonts v24.
-Source: npm @fontsource-variable/libre-baskerville 5.3.0 (https://www.npmjs.com/package/@fontsource-variable/libre-baskerville), files/
-Used for the Markdown body text when chosen. Update with: tools/update_fonts.sh
+Libre Baskerville (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/libre-baskerville 6.0.2 (https://www.npmjs.com/package/@fontsource-variable/libre-baskerville), files/
+Update with: tools/update_fonts.sh
 SHA-256:
-  8490e863633e537100d6d18755d994ea30b0b44741876a17809d28becf45ce11  OFL.txt
-  890c2ae602dfc42b941667f13dcb5ddb196a31e8d7aa76cea20f2afaa7531eff  libre-baskerville-latin-ext-wght-italic.woff2
-  8f7537ce3a6c1c0d0e93a9530432df13953312d378713a059e9a6cf0d0cde8b9  libre-baskerville-latin-ext-wght-normal.woff2
-  1203eb6186789060d1376ca7ab20734b179e241c85ddc2d84502c818afb63210  libre-baskerville-latin-wght-italic.woff2
-  22219fb90e3b9bd28debd1825fe8d9a0154a0e31f8b3fa601ac1a0a5aa5e6d1b  libre-baskerville-latin-wght-normal.woff2
+  516bf7fbfdbd0f0e4f50ade6a9127ad83ac7a54370bad6cf70794554569e9c4e  OFL.txt
+  aa7f5ee4d7897e69b773c68a7a8ed1f1c45df86d5a9dda3b040080525549e89a  libre-baskerville-latin-ext-wght-italic.woff2
+  f6e65013cd269f9977e93ca7dd28411979b86183ad99e96acfddfc22d9e89d1e  libre-baskerville-latin-ext-wght-normal.woff2
+  5a5e0170e5eabefaf7907b8de27664b2642053e894dad82348d2b4ef93bbcc0f  libre-baskerville-latin-wght-italic.woff2
+  446819272e330d1ed58d8e9c5c1c28ae932a8d286abda410b8c59c80b67e9461  libre-baskerville-latin-wght-normal.woff2

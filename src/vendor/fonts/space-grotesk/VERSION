@@ -1,8 +1,8 @@
-Space Grotesk (variable WOFF2: wght 300-700; normal; latin and latin-ext subsets),
-SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets of Google Fonts v22.
-Source: npm @fontsource-variable/space-grotesk 5.3.0 (https://www.npmjs.com/package/@fontsource-variable/space-grotesk), files/
-Used for the Markdown body text when chosen. Update with: tools/update_fonts.sh
+Space Grotesk (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/space-grotesk 6.0.2 (https://www.npmjs.com/package/@fontsource-variable/space-grotesk), files/
+Update with: tools/update_fonts.sh
 SHA-256:
   18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943  OFL.txt
-  952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166  space-grotesk-latin-ext-wght-normal.woff2
-  0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d  space-grotesk-latin-wght-normal.woff2
+  ffd3f4f83aeee02bf2a97e1e8e9485beacf2d42193a07b8de4e77e7b85453707  space-grotesk-latin-ext-wght-normal.woff2
+  c30bc6cc905be1746eb304524379c51ce0469e18e65ff848a4ed0826b8bfc88e  space-grotesk-latin-wght-normal.woff2

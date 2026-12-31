@@ -1,6 +1,6 @@
 [package]
 name = "pdf-next"
-version = "0.19.3"
+version = "0.20.0"
 description = "Tiny, fast PDF, image and markdown viewer that reloads when the file changes"
 authors = ["machine-made"]
 license = "MIT"
@@ -35,11 +35,11 @@ unicode-normalization = "0.1"
 open = "5"
 # TeX to MathML Core. Pinned: the allowlist in main.rs lists the tags and
 # attributes this version writes, and a test fails if an upgrade adds one.
-math-core = { version = "=0.9.0", default-features = false }
+math-core = { version = "=0.9.1", default-features = false }
 # Pure-Rust PDF shrink (no Ghostscript). Writes `{stem}_reduced.pdf`.
-picamatl = "0.4"
+picamatl = "0.4.12"
 # Use the same parser as picamatl to bound load-time stream decompression.
-lopdf = { version = "0.44", default-features = false }
+lopdf = { version = "0.48", default-features = false }
 # Fuzzy search for a review quote near its old line, for `reviews relocate`.
 diff-match-patch-rs = "0.5.1"
 
@@ -83,7 +83,7 @@ windows-sys = { version = "0.101", features = [
 # controller Tauri already owns. Both crates come in with tauri; the versions
 # are pinned to its own so the interfaces are the same types.
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation"] }
+windows-core = "0.62"
 
 # Property tests of the review store and the Markdown sanitizer (src/properties.rs).
 [dev-dependencies]

@@ -34,7 +34,7 @@ ok(await page.evaluate(() => document.body.classList.contains('file-missing') &&
 ok((await status()).text.includes('Rebuilding'), 'and says it is waiting');
 await page.evaluate(() => window.__emit('file-changed', { path: '/d/a.md', kind: 'changed', revision: 7 }));
 await settle();
-ok(!(await page.evaluate(() => document.body.classList.contains('file-missing'))) && (await status()).text === 'Reloaded', 'When it is back the page reloads');
+ok(!(await page.evaluate(() => document.body.classList.contains('file-missing'))) && !(await status()).on && !(await status()).text, 'When it is back the page reloads');
 
 await fail('append_review', 'review file is locked');
 await selectText('#markdown', 'brave');

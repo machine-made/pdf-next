@@ -1,7 +1,12 @@
 {
+  "packageManager": "bun@latest",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
   "name": "pdf-next",
-  "version": "0.19.3",
+  "version": "0.20.0",
   "private": true,
+  "type": "module",
   "description": "Tiny, fast PDF, image and markdown viewer that reloads when the file changes",
   "license": "MIT",
   "scripts": {
@@ -10,8 +15,8 @@
     "icons": "tauri icon assets/app-icon.png"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
-    "axe-core": "4.14.0",
-    "playwright": "1.63.0"
+    "@tauri-apps/cli": "^2.13.1",
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1"
   }
 }

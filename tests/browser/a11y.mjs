@@ -170,4 +170,14 @@ await page.waitForSelector('#panes:not([hidden]) .dv-groupview');
 await page.waitForTimeout(400);
 await audit(page, ok, 'panes');
 console.log(`axe summary:\n  ${summary.join('\n  ')}`);
+
+const site = await page.context().browser().newPage({ viewport: { width: 320, height: 640 } });
+await site.goto(new URL('../../site/index.html', import.meta.url).href);
+await site.evaluate(() => document.fonts.ready);
+ok(await site.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  'Long install commands do not push the download page beyond a phone screen');
+ok(await site.locator('#apt pre').first().evaluate((block) =>
+  block.scrollWidth > block.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(block).overflowX)),
+  'Readers can scroll to the end of a long install command');
+await site.close();
 await finish();

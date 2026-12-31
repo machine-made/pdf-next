@@ -91,7 +91,7 @@ async function contentStream(core, bytes) {
   const core = worker({ documentLimit: 1024 });
   const { dict } = documentContext(core);
   let failedBudget;
-  core.withDecodedStreamBudget(() => {
+  await core.withDecodedStreamBudget(dict.xref, () => {
     for (let i = 0; i < 2; i++) {
       const stream = new core.DecodeStream();
       stream.dict = dict;
@@ -105,7 +105,7 @@ async function contentStream(core, bytes) {
     assert.equal(failedBudget.failed, true);
     assert.throws(() => third.ensureBuffer(1), limitError(core));
   });
-  core.withDecodedStreamBudget(() => {
+  await core.withDecodedStreamBudget(dict.xref, () => {
     const fresh = new core.DecodeStream();
     fresh.dict = dict;
     assert.equal(fresh.ensureBuffer(512).length, 512);
@@ -121,7 +121,7 @@ async function contentStream(core, bytes) {
   const core = worker({ documentLimit: 1024 });
   const { dict } = documentContext(core);
   for (let i = 0; i < 5; i++) {
-    core.withDecodedStreamBudget(() => {
+    await core.withDecodedStreamBudget(dict.xref, () => {
       const stream = new core.DecodeStream();
       stream.dict = dict;
       assert.equal(stream.ensureBuffer(512).length, 512);
@@ -131,7 +131,7 @@ async function contentStream(core, bytes) {
   const parallel = worker({ documentLimit: 800 });
   const encoded = deflateSync(Buffer.alloc(512));
   const shared = documentContext(parallel);
-  const results = await Promise.all([0, 1].map(() => parallel.withDecodedStreamBudget(async () => {
+  const results = await Promise.all([0, 1].map(() => parallel.withDecodedStreamBudget(shared.xref, async () => {
     const stream = decode(parallel, encoded, shared.dict);
     const bytes = await asyncBytes(stream);
     return {
@@ -145,6 +145,41 @@ async function contentStream(core, bytes) {
   assert.equal(results[0].allocated, 512);
   assert.equal(results[1].allocated, 512);
   assert.notEqual(results[0].budget, results[1].budget);
+}
+
+// A slow or failed page in a shared worker must not stall a second PDF or
+// charge its unguarded reads to the first PDF. A queued page starts clean.
+{
+  const core = worker({ documentLimit: 800 });
+  const first = documentContext(core);
+  const second = documentContext(core);
+  const encoded = deflateSync(Buffer.alloc(512));
+  const read = (doc) => decode(core, encoded, doc.dict).getBytes().length;
+  const gate = Promise.withResolvers();
+  const paused = core.withDecodedStreamBudget(first.xref, async () => {
+    assert.equal(read(first), 512);
+    await gate.promise;
+    read(first); // over the limit
+  });
+  const order = [];
+  const queued = core.withDecodedStreamBudget(first.xref, () => {
+    order.push('queued');
+    return read(first);
+  });
+  assert.equal(read(second), 512);
+  const independent = core.withDecodedStreamBudget(second.xref, () => {
+    order.push('independent');
+    return read(second);
+  });
+  await Promise.resolve();
+  assert.deepEqual(order, ['independent']);
+  gate.resolve();
+  await assert.rejects(paused, limitError(core));
+  assert.equal(await queued, 512);
+  assert.equal(await independent, 512);
+  assert.deepEqual(order, ['independent', 'queued']);
+  assert.equal(first.xref.activeDecodedStreamBudget, null);
+  assert.equal(first.xref.decodedStreamTurn, null);
 }
 
 // Real compression must be bounded through both synchronous and async callers.
@@ -178,7 +213,7 @@ for (const [decoderName, compress] of [
   const core = worker({ documentLimit: 768 });
   const { dict } = documentContext(core);
   const encoded = deflateSync(Buffer.alloc(512));
-  await core.withDecodedStreamBudget(async () => {
+  await core.withDecodedStreamBudget(dict.xref, async () => {
     const first = decode(core, encoded, dict);
     assert.equal((await asyncBytes(first)).length, 512);
     assert.equal(first.decodedStreamBudget.allocated, 512);
@@ -191,15 +226,17 @@ for (const [decoderName, compress] of [
 
   const brotli = worker();
   const bytes = Buffer.alloc(20 * 1024, 32);
-  brotli.withDecodedStreamBudget(() => {
-    const stream = decode(brotli, brotliCompressSync(bytes), documentContext(brotli).dict, brotli.BrotliStream);
+  const owner = documentContext(brotli);
+  await brotli.withDecodedStreamBudget(owner.xref, () => {
+    const stream = decode(brotli, brotliCompressSync(bytes), owner.dict, brotli.BrotliStream);
     assert.equal(stream.getBytes().length, bytes.length);
     assert.ok(stream.decodedStreamBudget.allocated >= 2 * 16384 + bytes.length,
       'Brotli chunks and joined output must both count.');
   });
   const lowQuota = worker({ documentLimit: 16384 });
-  assert.throws(() => lowQuota.withDecodedStreamBudget(() => decode(lowQuota, brotliCompressSync(bytes),
-    documentContext(lowQuota).dict, lowQuota.BrotliStream).getBytes()), limitError(lowQuota));
+  const limited = documentContext(lowQuota);
+  await assert.rejects(lowQuota.withDecodedStreamBudget(limited.xref, () => decode(lowQuota, brotliCompressSync(bytes),
+    limited.dict, lowQuota.BrotliStream).getBytes()), limitError(lowQuota));
 }
 
 // Use the actual parser's attacker-controlled filter arrays. Both nested Flate
@@ -238,7 +275,8 @@ for (const [decoderName, compress] of [
   const core = worker();
   const filters = ['FlateDecode', 'FlateDecode'];
   const small = pdfWithContents([deflateSync(deflateSync(Buffer.from('q Q')))], filters);
-  assert.equal(new TextDecoder().decode((await contentStream(core, small)).getBytes()), 'q Q');
+  // PDF.js 6.5 adds a newline to separate each member of the Contents array.
+  assert.equal(new TextDecoder().decode((await contentStream(core, small)).getBytes()), 'q Q\n');
   const bomb = pdfWithContents([deflateSync(deflateSync(Buffer.alloc(128 * 1024, 32)))], filters);
   await assert.rejects(async () => (await contentStream(core, bomb)).getBytes(), limitError(core));
   const intermediate = pdfWithContents([deflateSync(Buffer.alloc(128 * 1024, 32))],

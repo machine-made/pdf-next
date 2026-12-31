@@ -1,10 +1,10 @@
-Lora (variable WOFF2: wght 400-700; normal and italic; latin and latin-ext subsets),
-SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets of Google Fonts v37.
-Source: npm @fontsource-variable/lora 5.3.0 (https://www.npmjs.com/package/@fontsource-variable/lora), files/
-Used for the Markdown body text when chosen. Update with: tools/update_fonts.sh
+Lora (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/lora 6.0.2 (https://www.npmjs.com/package/@fontsource-variable/lora), files/
+Update with: tools/update_fonts.sh
 SHA-256:
-  948aed765160f7b974105606c21994715a171f89fca48e57bf1e0a23aca0bef1  OFL.txt
-  45f989df83f3a9f40007d2ecdea98bff248c8767a1a0bbe60e94fb37b605ecee  lora-latin-ext-wght-italic.woff2
-  2a2d9c22c9863086a23f5013fede1428585321812b25f2662542c39d02967c5e  lora-latin-ext-wght-normal.woff2
-  d824d807d4d832d12c87932d0b8ec1314dcfd502157a56dee6bb04cf8a3768ae  lora-latin-wght-italic.woff2
-  ddb8c66035104e233fc024669183aad3738b6daa16deee2ebb1241bd0f98ace1  lora-latin-wght-normal.woff2
+  6d6bc7bbb828514925dabcaf89e4771398d12c60dd1cb2bbb90eea129535d0f4  OFL.txt
+  f98b0cd452560711fddf5367ea9eab00f5978adf67a46e9f0f2671c592cbbc5c  lora-latin-ext-wght-italic.woff2
+  12d8df4de739ce284bd88d49c6f88a39e71e6d416552f54fdbe84d672df25d3a  lora-latin-ext-wght-normal.woff2
+  66fd2642bd5e27338b8943e56cc85b6699550d78cee15666c0d8de440856d1be  lora-latin-wght-italic.woff2
+  ed33b5f4174c5c7071be0e67eedb61b5e8646297b8df79ca721725bf04999e7c  lora-latin-wght-normal.woff2

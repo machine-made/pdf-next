@@ -1,0 +1,10 @@
+Intel One Mono (WOFF2, wght, latin and latin-ext subsets)
+SIL Open Font License 1.1 (OFL.txt). Unmodified Fontsource subsets.
+Source: npm @fontsource-variable/intel-one-mono 5.3.1 (https://www.npmjs.com/package/@fontsource-variable/intel-one-mono), files/
+Update with: tools/update_fonts.sh
+SHA-256:
+  3a9cbbb9eb7ae866ff2d9f0a029ee41085758d58217f492e081e15d7e09d7696  OFL.txt
+  6ff4ffd2001229f08916af3e91ae7567d70bdd60ce7c03789c2b88815f70b1bf  intel-one-mono-latin-ext-wght-italic.woff2
+  c664dd8991bd8368d8a2a5e9c653aec620711f8f956b505615c07f9ef665a82e  intel-one-mono-latin-ext-wght-normal.woff2
+  ed77eaca12710ed8f5116af48bf376bd4fc46fe56a172a6cb949f76ba494f8d2  intel-one-mono-latin-wght-italic.woff2
+  82d17b2912498c1b3b317e45f38be2b7d37bf7ef5df7654d2d03c969447c3bc6  intel-one-mono-latin-wght-normal.woff2
