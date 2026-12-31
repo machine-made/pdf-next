@@ -1112,6 +1112,7 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
     let mut result = String::new();
     let mut copied = 0;
     let mut outer = None;
+    let mut environments = Vec::new();
     while let Some(token) = tokens.next() {
         let TexToken::Command(cmd @ ("begin" | "end")) = token else {
             continue;
@@ -1129,6 +1130,13 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
             "equation" => "",
             _ => continue,
         };
+        // Only rewrite balanced pairs. Dropping an unmatched equation boundary
+        // would turn a syntax error into a plausible but different formula.
+        if cmd == "begin" {
+            environments.push(name);
+        } else if environments.pop() != Some(name) {
+            return (tex.to_owned(), mode);
+        }
         let end = tex.len() - tail.len();
         if start == 0 && cmd == "begin" {
             // Two consecutive environments with the same name must not be
@@ -1158,6 +1166,9 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         }
         tokens.rest = tail;
         copied = end;
+    }
+    if !environments.is_empty() {
+        return (tex.to_owned(), mode);
     }
     result.push_str(&tex[copied..]);
     (
@@ -6930,6 +6941,21 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("(1)") && !html.contains("<code>"), "{html}");
+    }
+
+    #[test]
+    fn malformed_equation_boundaries_do_not_disappear() {
+        for source in [
+            r"$x+\begin{equation}y$",
+            r"$x+y\end{equation}$",
+            r"$x+\begin{equation}y\end{equation*}$",
+        ] {
+            let html = render_html(source);
+            assert!(
+                html.contains("<code>") || html.contains("<merror"),
+                "{html}"
+            );
+        }
     }
 
     #[test]

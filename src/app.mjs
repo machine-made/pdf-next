@@ -328,6 +328,7 @@ const pdfViewer = new TidyViewer({
   enableOptimizedPartialRendering: true,
   textLayerMode: 1,
   annotationMode: 1,
+  imageResourcesPath: vendorUrl('web/images/'),
 });
 linkService.setViewer(pdfViewer);
 watchPdfRendering(pdfViewer);
@@ -702,6 +703,8 @@ async function releaseDocument() {
   const task = state.task;
   state.task = null;
   state.document = null;
+  pdfDigestDocument = pdfDigestPromise = null;
+  pdfReviewTextDocument = pdfReviewTextPagesPromise = null;
   if (!task) {
     return;
   }
@@ -5724,18 +5727,26 @@ async function paintPdfMarks() {
   const generation = state.generation;
   const pdf = state.document;
   const serial = ++pdfPaintSerial;
+  // An empty store needs no file digest or full-document text extraction.
+  // Still remove old marks when the last review was deleted.
   let digest;
   let textPages;
-  try {
-    [digest, textPages] = await Promise.all([pdfDocumentDigest(pdf), pdfReviewTextPages()]);
-  } catch {
-    return;
+  if (state.reviews.length) {
+    try {
+      [digest, textPages] = await Promise.all([pdfDocumentDigest(pdf), pdfReviewTextPages()]);
+    } catch {
+      return;
+    }
   }
   if (serial !== pdfPaintSerial || pdf !== state.document || generation !== state.generation || state.file?.kind !== 'pdf') return;
   for (const page of ui.viewer.querySelectorAll('.page')) {
     clearReviewBadges(page);
     clearReviewTint(page);
     unwrapReviewMarks(page.querySelector('.textLayer'));
+  }
+  if (!textPages) {
+    state.reviewLocations.clear();
+    return;
   }
   if (!textPages.length) return;
   const locationUpdates = new Map();
@@ -7506,7 +7517,7 @@ ui.noteClose.addEventListener('click', () => closeNoteBox());
 
 
 eventBus.on('textlayerrendered', () => {
-  if (state.file?.kind === 'pdf' && state.reviews.length) {
+  if (state.file?.kind === 'pdf' && state.reviewDocumentPath === state.file.path && state.reviews.length) {
     paintPdfMarks();
   }
 });

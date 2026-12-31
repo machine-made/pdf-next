@@ -1345,6 +1345,24 @@ for (const pauseAt of ['save', 'close']) {
   assert.equal(visited, 1, 'The stored end page cannot expand work beyond its unique text match.');
 }
 
+// Removing the last review clears old marks without reading the entire PDF.
+{
+  const state = { file: { kind: 'pdf' }, reviews: [], reviewLocations: new Map([['r1', 'found']]) };
+  const calls = [];
+  const paint = appFunction('paintPdfMarks', 'function paintReviewMarks(', {
+    state, pdfPaintSerial: 0,
+    pdfDocumentDigest() { calls.push('digest'); },
+    pdfReviewTextPages() { calls.push('extract'); return []; },
+    ui: { viewer: { querySelectorAll: () => [{ querySelector: () => ({}) }] } },
+    clearReviewBadges() { calls.push('badges'); },
+    clearReviewTint() { calls.push('tint'); },
+    unwrapReviewMarks() { calls.push('marks'); },
+  });
+  await paint();
+  assert.deepEqual(calls, ['badges', 'tint', 'marks']);
+  assert.equal(state.reviewLocations.size, 0);
+}
+
 {
   const state = { file: { kind: 'pdf' }, document: {}, generation: 1 };
   let printed = false;
@@ -3086,7 +3104,16 @@ for (const source of [
   }
 }
 
+// The annotation layer constructs image names that never appear in CSS.
+assert.ok(app.includes("imageResourcesPath: vendorUrl('web/images/')"), 'PDF notes use the bundled image directory.');
+const annotationIcons = ['check', 'comment', 'help', 'insert', 'key', 'newparagraph', 'noicon',
+  'note', 'paperclip', 'paragraph', 'pushpin'].map((name) => 'annotation-' + name + '.svg');
+for (const file of annotationIcons) await access('src/vendor/pdfjs/web/images/' + file);
 const viewerCss = await readFile('src/vendor/pdfjs/web/pdf_viewer.css', 'utf8');
+for (const file of await readdir('src/vendor/pdfjs/web/images')) {
+  assert.ok(annotationIcons.includes(file) || [viewerCss, pdfViewerSource, pdfCoreSource].some((text) => text.includes(file)),
+    'Unused PDF.js viewer image: ' + file);
+}
 for (const match of viewerCss.matchAll(/url\(["']?(images\/[^)'"\s]+)["']?\)/g)) {
   await access(`src/vendor/pdfjs/web/${match[1]}`);
 }

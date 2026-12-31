@@ -81,24 +81,28 @@ try {
     'package/build/pdf.worker.min.mjs', 'package/cmaps', 'package/iccs', 'package/standard_fonts',
     'package/wasm', 'package/web/pdf_viewer.css', 'package/web/pdf_viewer.mjs', 'package/web/images'],
   { cwd: temp });
+  // The viewer stylesheet names its assets. The core builds annotation
+  // filenames from the PDF at runtime. Keep those even without a CSS URL.
   const css = read('web/pdf_viewer.css');
+  const viewerSource = read('web/pdf_viewer.mjs');
+  const coreSource = read('build/pdf.min.mjs');
   for (const file of readdirSync(join(dir, 'web/images'))) {
-    if (/^(?:gv-|toolbarButton-|secondaryToolbarButton-|findbarButton-)/.test(file) &&
-        !css.includes(file) && !read('web/pdf_viewer.mjs').includes(file)) {
+    if (!file.startsWith('annotation-') && !css.includes(file) &&
+        !viewerSource.includes(file) && !coreSource.includes(file)) {
       rmSync(join(dir, 'web/images', file));
     }
   }
   for (const file of ['quickjs-eval.js', 'quickjs-eval.wasm']) rmSync(join(dir, 'wasm', file));
-  const viewer = once(read('web/pdf_viewer.mjs'), 'const DEFAULT_CACHE_SIZE = 10;', 'const DEFAULT_CACHE_SIZE = 3;');
+  const viewer = once(viewerSource, 'const DEFAULT_CACHE_SIZE = 10;', 'const DEFAULT_CACHE_SIZE = 3;');
   write('web/pdf_viewer.mjs', once(viewer, '    const {\n      width,\n      height\n    } = viewport;\n    const area = this.#detailArea;',
     '    const width = this.pageView.div.clientWidth || viewport.width;\n    const height = this.pageView.div.clientHeight || viewport.height;\n    const area = this.#detailArea;'));
   const complete = 'A.renderTasks.delete(T);if(E){const{recordedBBoxes:t}=T;';
-  write('build/pdf.min.mjs', once(read('build/pdf.min.mjs'), complete, complete.replace('if(E)', 'if(E&&!t)')));
+  write('build/pdf.min.mjs', once(coreSource, complete, complete.replace('if(E)', 'if(E&&!t)')));
   write('build/pdf.worker.min.mjs', worker(read('build/pdf.worker.min.mjs')));
   const note = ['Version: ' + version, 'Source: pdfjs-dist@' + version, 'Integrity: ' + integrity,
     'Update: node tools/update_pdfjs.mjs <verified npm tarball>',
     'Patches: three-page cache, CSS-rounded detail dimensions, complete render bounds only, bounded software decoding (64 MiB per stream, 256 MiB cumulative allocations per page task), image filters last.',
-    'Omitted: PDF scripting runtime and unused toolbar icons.', ''].join('\n');
+    'Omitted: PDF scripting runtime and unused viewer images.', ''].join('\n');
   const dest = 'src/vendor/pdfjs';
   renameSync(dest, join(temp, 'previous'));
   keepBackup = true;

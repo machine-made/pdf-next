@@ -3,4 +3,4 @@ Source: pdfjs-dist@6.5.438
 Integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==
 Update: node tools/update_pdfjs.mjs <verified npm tarball>
 Patches: three-page cache, CSS-rounded detail dimensions, complete render bounds only, bounded software decoding (64 MiB per stream, 256 MiB cumulative allocations per page task), image filters last.
-Omitted: PDF scripting runtime and unused toolbar icons.
+Omitted: PDF scripting runtime and unused viewer images.
