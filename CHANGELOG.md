@@ -2,9 +2,9 @@
 
 ## 0.20.0
 
-- Fixed a memory leak in long PDFs so that after 72 jumps through our 400-page test document, the viewer held on to zero text spans from discarded pages, down from 1,620.
+- Fixed a memory leak in long PDFs, cutting the number of text fragments left behind after 72 jumps in our 400-page test from 1,620 to zero.
 - Improved scrolling in heavily reviewed PDFs by drawing marks only on the page that just appeared.
-- Fixed one PDF waiting for another to finish decoding or using up its memory allowance in split view.
+- Improved split view so each PDF can load independently and one document cannot use up the other’s decoding allowance.
 - Fixed the comment editor losing focus or your text selection when another page finished loading.
 - Fixed overlapping highlights disappearing when you searched for the same words or returned to a page.
 - Fixed a temporary read error during a rebuild hiding highlights even when the quoted text was still there.
@@ -16,8 +16,9 @@
 - Improved split view with a clearer active tab and keyboard focus so you can see which pane will receive your next command.
 - Added a brief check mark after a manual reload while keeping automatic refreshes quiet.
 - Changed the viewer to PDF.js 6.5.438 with sharper crops at high zoom and limits on memory used to decode large images.
-- Fixed Markdown equations losing the space between a command and the next letter, so `\alpha` followed by `x` still renders as αx.
-- Improved PDF size reduction with a shared parser that checks the expanded size of compressed data before processing it.
+- Fixed Markdown equations joining commands to the next letter, so `\alpha` followed by `x` still renders as αx.
+- Fixed mismatched equation and matrix boundaries silently turning into a different formula.
+- Improved PDF size reduction by checking how large compressed data will get before running the optimizer.
 - Removed the unused PDF scripting engine and viewer icons from the app.
 
 ## 0.19.3

@@ -1124,19 +1124,19 @@ fn math_layout(tex: &str, mode: math_core::MathDisplay) -> (String, math_core::M
         let Some((name, tail)) = after.split_once('}') else {
             continue;
         };
+        // Check every pair, including environments we leave alone. Removing
+        // an equation boundary must not hide a mismatched matrix boundary.
+        if cmd == "begin" {
+            environments.push(name);
+        } else if environments.pop() != Some(name) {
+            return (tex.to_owned(), mode);
+        }
         let nested = match name.strip_suffix('*').unwrap_or(name) {
             "align" => "aligned",
             "gather" | "multline" => "gathered",
             "equation" => "",
             _ => continue,
         };
-        // Only rewrite balanced pairs. Dropping an unmatched equation boundary
-        // would turn a syntax error into a plausible but different formula.
-        if cmd == "begin" {
-            environments.push(name);
-        } else if environments.pop() != Some(name) {
-            return (tex.to_owned(), mode);
-        }
         let end = tex.len() - tail.len();
         if start == 0 && cmd == "begin" {
             // Two consecutive environments with the same name must not be
@@ -6952,6 +6952,7 @@ mod tests {
             r"$x+\begin{equation}y$",
             r"$x+y\end{equation}$",
             r"$x+\begin{equation}y\end{equation*}$",
+            r"$\begin{equation}\begin{matrix}a\end{equation}\end{matrix}$",
         ] {
             let html = render_html(source);
             assert!(
@@ -6963,6 +6964,11 @@ mod tests {
 
     #[test]
     fn inline_equation_boundaries_keep_control_words_separate() {
+        let matrix = render_html(r"$\begin{equation}\begin{matrix}a\end{matrix}\end{equation}$");
+        assert!(
+            matrix.contains("<mtable") && matrix.contains("(1)"),
+            "{matrix}"
+        );
         for tex in [
             r"$\begin{equation}\alpha\end{equation}x$",
             r"$\sin\begin{equation*}x\end{equation*}$",
